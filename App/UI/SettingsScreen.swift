@@ -1,0 +1,162 @@
+import FoldCore
+import SwiftUI
+import WebKit
+
+struct SettingsScreen: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var pending: Loosening?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                SearchSection()
+                delaySection
+                globalSection
+                sitesSection
+                blockedSection
+                DataSection()
+                AboutSection(blockerFailure: model.tabs.context.blocker.failure)
+            }
+            .navigationTitle("Settings")
+            .toolbarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .sheet(item: $pending) { change in
+                CountdownSheet(change: change)
+            }
+        }
+    }
+
+    private var delaySection: some View {
+        let features = model.features
+        let binding = Binding(
+            get: { features.delaysLoosening },
+            set: { value in
+                if value {
+                    features.delaysLoosening = true
+                } else {
+                    Loosening.request("Turn off the delay", pending: $pending) {
+                        features.delaysLoosening = false
+                    }
+                }
+            }
+        )
+        return Section {
+            Toggle("Delay before allowing again", isOn: binding)
+        } footer: {
+            Text("Unblocking waits \(Int(FeatureStore.loosenDelay)) seconds. Blocking is immediate.")
+        }
+    }
+
+    private var globalSection: some View {
+        Section("Every site") {
+            ForEach(model.features.catalog.global) { feature in
+                BanToggle(featureID: feature.id, name: feature.name, detail: feature.detail, pending: $pending)
+            }
+        }
+    }
+
+    private var sitesSection: some View {
+        Section("Sites") {
+            ForEach(model.features.catalog.sites) { site in
+                DisclosureGroup {
+                    ForEach(site.features) { feature in
+                        BanToggle(featureID: feature.id, name: feature.name, detail: feature.detail, pending: $pending)
+                    }
+                } label: {
+                    Label(site.name, systemImage: site.symbol)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var blockedSection: some View {
+        if !model.features.blockedHosts.isEmpty {
+            Section("Blocked sites") {
+                ForEach(model.features.blockedHosts, id: \.self) { host in
+                    HStack {
+                        Text(host)
+                        Spacer()
+                        Button("Unblock") { unblock(host) }
+                            .buttonStyle(.borderless)
+                    }
+                }
+            }
+        }
+    }
+
+    private func unblock(_ host: String) {
+        let features = model.features
+        Loosening.request("Unblock \(host)", pending: $pending) {
+            features.unblockHost(host)
+        }
+    }
+}
+
+private struct SearchSection: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        Section("Search") {
+            Picker("Search engine", selection: $model.searchEngine) {
+                ForEach(SearchEngine.allCases) { engine in
+                    Text(engine.name).tag(engine)
+                }
+            }
+        }
+    }
+}
+
+private struct DataSection: View {
+    @State private var confirming = false
+    @State private var cleared = false
+
+    var body: some View {
+        Section {
+            Button("Clear website data", role: .destructive) { confirming = true }
+                .confirmationDialog("Clear cookies and website data?", isPresented: $confirming,
+                                    titleVisibility: .visible) {
+                    Button("Clear website data", role: .destructive) { clear() }
+                    Button("Cancel", role: .cancel) {}
+                }
+            if cleared {
+                Text("Website data cleared.").font(.footnote).foregroundStyle(.secondary)
+            }
+        } footer: {
+            Text("This signs you out of websites.")
+        }
+    }
+
+    private func clear() {
+        WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
+                                                modifiedSince: .distantPast) {
+            cleared = true
+        }
+    }
+}
+
+private struct AboutSection: View {
+    let blockerFailure: String?
+
+    var body: some View {
+        if let blockerFailure {
+            Section("Ad blocking") {
+                Text(blockerFailure)
+            }
+        }
+        Section("Acknowledgements") {
+            Text("Parts adapted from Firefox for iOS by Mozilla, under the Mozilla Public License 2.0.")
+            Text("Ad blocking rules from EasyList, under CC BY-SA 3.0.")
+            Text("Readability by Mozilla, under the Apache License 2.0.")
+            Text("DOMPurify by Cure53, under the Apache License 2.0 or MPL 2.0.")
+        }
+        Section("Privacy") {
+            Text("Foldmark has no accounts and no analytics, and only loads the pages you open.")
+        }
+    }
+}

@@ -36,9 +36,6 @@ final class FoldmarkUITests: XCTestCase {
 
     func testAddedNoteIsListed() throws {
         launch(screen: "notes")
-        let notes = element("notes")
-        if notes.waitForExistence(timeout: 5) { notes.tap() }
-
         let addNote = element("addNote")
         XCTAssertTrue(addNote.waitForExistence(timeout: 10), "The notes panel should have an Add note button")
         addNote.tap()
@@ -57,9 +54,6 @@ final class FoldmarkUITests: XCTestCase {
 
     func testFocusPanelTogglesABan() throws {
         launch(screen: "focus")
-        let panel = element("focusPanel")
-        if panel.waitForExistence(timeout: 5) { panel.tap() }
-
         let firstSwitch = app.switches.firstMatch
         XCTAssertTrue(firstSwitch.waitForExistence(timeout: 10), "The focus panel should list bans as switches")
         let before = String(describing: firstSwitch.value)

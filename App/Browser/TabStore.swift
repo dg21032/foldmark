@@ -1,0 +1,131 @@
+import FoldCore
+import Foundation
+import Observation
+import WebKit
+
+@MainActor @Observable
+final class TabStore {
+    private(set) var tabs: [BrowserTab] = []
+    var selectedID: UUID = UUID() {
+        didSet {
+            selected.activate()
+            context.onSessionChange()
+        }
+    }
+
+    var selected: BrowserTab {
+        tabs.first { $0.id == selectedID } ?? tabs[0]
+    }
+
+    let context: BrowserContext
+    @ObservationIgnored private var privateData: WKWebsiteDataStore?
+    @ObservationIgnored private var closed: [URL] = []
+
+    init(context: BrowserContext, session: TabSession?) {
+        self.context = context
+        var restored: [BrowserTab] = []
+        var seen = Set<UUID>()
+        for saved in session?.tabs ?? [] {
+            guard !seen.contains(saved.id) else { continue }
+            seen.insert(saved.id)
+            let tab = makeTab(id: saved.id, isPrivate: false)
+            tab.restore(url: saved.url, title: saved.title)
+            restored.append(tab)
+        }
+        if restored.isEmpty {
+            restored = [makeTab(id: UUID(), isPrivate: false)]
+        }
+        tabs = restored
+        let wanted = session?.selected
+        selectedID = restored.first { $0.id == wanted }?.id ?? restored[0].id
+        selected.activate()
+        context.blocker.onReady = { [weak self] in
+            self?.tabs.forEach { $0.updateContentRules(reloadIfChanged: false) }
+        }
+    }
+
+    /// What is saved on disk. Private tabs are never part of it.
+    var session: TabSession {
+        let saved: [SavedTab] = tabs.compactMap { tab in
+            guard !tab.isPrivate, let url = tab.url, SiteHost.of(url) != nil else { return nil }
+            return SavedTab(id: tab.id, url: url, title: tab.title)
+        }
+        let current = selected.isPrivate ? nil : selectedID
+        return TabSession(tabs: saved, selected: current)
+    }
+
+    @discardableResult
+    func newTab(url: URL?, isPrivate: Bool, select: Bool) -> BrowserTab {
+        let tab = makeTab(id: UUID(), isPrivate: isPrivate)
+        tabs.append(tab)
+        if let url { tab.load(url) }
+        if select { selectedID = tab.id }
+        context.onSessionChange()
+        return tab
+    }
+
+    /// A window opened by a page. WebKit loads the request itself.
+    func newPopup(configuration: WKWebViewConfiguration, url: URL?, isPrivate: Bool) -> BrowserTab {
+        let tab = BrowserTab(id: UUID(), isPrivate: isPrivate, configuration: configuration,
+                             context: context, isPopup: true)
+        tab.owner = self
+        tab.preparePopup(url: url)
+        tabs.append(tab)
+        selectedID = tab.id
+        return tab
+    }
+
+    func close(_ id: UUID) {
+        guard let index = tabs.firstIndex(where: { $0.id == id }) else { return }
+        let tab = tabs[index]
+        if !tab.isPrivate, let url = tab.url, SiteHost.of(url) != nil {
+            closed.append(url)
+            if closed.count > 20 { closed.removeFirst() }
+        }
+        let wasSelected = tab.id == selectedID
+        if tabs.count == 1 {
+            let blank = makeTab(id: UUID(), isPrivate: false)
+            tabs.append(blank)
+        }
+        tabs.remove(at: index)
+        tab.shutDown()
+        if wasSelected {
+            selectedID = tabs[min(index, tabs.count - 1)].id
+        }
+        if !tabs.contains(where: { $0.isPrivate }) {
+            privateData = nil
+        }
+        context.onSessionChange()
+    }
+
+    func select(_ id: UUID) {
+        guard tabs.contains(where: { $0.id == id }) else { return }
+        selectedID = id
+    }
+
+    func reopenLast() {
+        guard let url = closed.popLast() else { return }
+        newTab(url: url, isPrivate: false, select: true)
+    }
+
+    private func makeTab(id: UUID, isPrivate: Bool) -> BrowserTab {
+        let configuration = WKWebViewConfiguration()
+        if isPrivate {
+            let store = privateData ?? WKWebsiteDataStore.nonPersistent()
+            privateData = store
+            configuration.websiteDataStore = store
+        } else {
+            configuration.websiteDataStore = WKWebsiteDataStore.default()
+        }
+        configuration.allowsInlineMediaPlayback = true
+        if context.features.isBanned("global.autoplay") {
+            configuration.mediaTypesRequiringUserActionForPlayback = .all
+        } else {
+            configuration.mediaTypesRequiringUserActionForPlayback = []
+        }
+        let tab = BrowserTab(id: id, isPrivate: isPrivate, configuration: configuration,
+                             context: context, isPopup: false)
+        tab.owner = self
+        return tab
+    }
+}
