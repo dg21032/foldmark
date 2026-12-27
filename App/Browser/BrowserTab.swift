@@ -164,14 +164,13 @@ final class BrowserTab: NSObject, Identifiable {
     }
 
     func updateSnapshot() {
-        guard url != nil, !isCovered, webView.window != nil, webView.bounds.width > 0 else { return }
-        let configuration = WKSnapshotConfiguration()
-        configuration.afterScreenUpdates = false
-        configuration.snapshotWidth = 360
-        webView.takeSnapshot(with: configuration) { [weak self] image, _ in
-            MainActor.assumeIsolated {
-                if let image { self?.snapshot = image }
-            }
+        let size = webView.bounds.size
+        guard url != nil, !isCovered, webView.window != nil, size.width > 0, size.height > 0 else { return }
+        let scale = min(1, 400 / size.width)
+        let target = CGSize(width: size.width * scale, height: size.height * scale)
+        // Drawn at once, before another screen covers the page.
+        snapshot = UIGraphicsImageRenderer(size: target).image { _ in
+            webView.drawHierarchy(in: CGRect(origin: .zero, size: target), afterScreenUpdates: false)
         }
     }
 

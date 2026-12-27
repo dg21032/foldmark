@@ -105,6 +105,8 @@ jobs:
           git push -qf origin screenshots
 
   wide:
+    needs: app # free Macs are scarce; ask for one at a time
+    if: always()
     runs-on: xcode-27
     timeout-minutes: 60
     permissions: { contents: write }

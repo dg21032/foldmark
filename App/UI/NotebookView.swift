@@ -233,9 +233,13 @@ struct NotebookView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 13)
-        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24))
+        .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Color.primary.opacity(0.08))
+        }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+        .background(.background)
         .animation(.snappy(duration: 0.2), value: writing)
     }
 

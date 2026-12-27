@@ -35,7 +35,6 @@ struct BrowserToolbar: ToolbarContent {
                 model.togglePanel(.notebook)
             }
             .tint(model.panel == .notebook ? Color("AccentColor") : .primary)
-            .badge(noteCount)
             .accessibilityValue(noteCount == 1 ? "1 note on this page" : "\(noteCount) notes on this page")
             .accessibilityIdentifier("notes")
             tabsButton

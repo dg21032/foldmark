@@ -33,6 +33,7 @@ struct FocusPanel: View {
             if host != nil && !paid && tab.verdict == .allow { CleanUpSection(tab: tab) }
             globalSection
         }
+        .scrollContentBackground(.hidden)
         .sheet(item: $pending) { change in
             CountdownSheet(change: change)
         }
