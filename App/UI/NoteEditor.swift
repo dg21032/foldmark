@@ -49,7 +49,7 @@ struct NoteEditor: View {
                     .focused($focused)
                     .accessibilityIdentifier("noteText")
             }
-            Picker("Colour", selection: $model.noteColor) {
+            Picker("Color", selection: $model.noteColor) {
                 ForEach(HighlightColor.allCases, id: \.self) { value in
                     Text(value.rawValue.capitalized).tag(value)
                 }

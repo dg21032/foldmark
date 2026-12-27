@@ -6,6 +6,9 @@ struct BrowserScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
 
+    /// The sheet on screen now. A dismissal reports only "nil", so this says which one went away.
+    @State private var shownSheet: ActiveSheet?
+
     private var isCompact: Bool { sizeClass != .regular }
 
     var body: some View {
@@ -17,6 +20,7 @@ struct BrowserScreen: View {
         .background { KeyboardShortcuts() }
         .sheet(item: sheetBinding) { sheet in
             SheetContent(sheet: sheet)
+                .onAppear { shownSheet = sheet }
         }
         .onChange(of: isCompact, initial: true) {
             model.isCompactLayout = isCompact
@@ -59,13 +63,15 @@ struct BrowserScreen: View {
                 return nil
             },
             set: { value in
-                // The editor closes only through its own buttons.
-                guard value == nil, !model.isEditingNote else { return }
-                if model.screen != nil {
-                    model.screen = nil
-                } else if model.isCompactLayout {
+                guard value == nil, let shown = shownSheet else { return }
+                switch shown {
+                case .editor:
+                    break // closes only through its own buttons
+                case .screen(let screen):
+                    if model.screen == screen { model.screen = nil }
+                case .panel:
                     // Unfolding also dismisses the sheet; only a real dismissal closes the panel.
-                    model.panel = nil
+                    if model.isCompactLayout, !model.isEditingNote, model.screen == nil { model.panel = nil }
                 }
             }
         )
@@ -99,6 +105,7 @@ private struct SheetContent: View {
             screenView(screen)
         case .panel(let panel):
             PanelView(panel: model.panel ?? panel)
+                .toolbarVerticalBehavior(.disabled) // no bars here, so use the full width
                 .presentationDetents([.medium, .large])
                 .presentationBackgroundInteraction(.enabled(upThrough: .medium))
         }

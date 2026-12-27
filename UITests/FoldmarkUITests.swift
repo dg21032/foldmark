@@ -16,6 +16,18 @@ final class FoldmarkUITests: XCTestCase {
         app.launch()
     }
 
+    override func tearDown() {
+        save("\(name.filter { $0.isLetter })")
+        super.tearDown()
+    }
+
+    /// The simulator can write to the Mac, where CI collects these.
+    private func save(_ name: String) {
+        let folder = URL(fileURLWithPath: "/tmp/foldmark-shots")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: folder.appendingPathComponent("test-\(name).png"))
+    }
+
     /// Any element with this accessibility identifier, whatever its type.
     private func element(_ identifier: String) -> XCUIElement {
         app.descendants(matching: .any)[identifier].firstMatch
@@ -48,7 +60,7 @@ final class FoldmarkUITests: XCTestCase {
 
         element("saveNote").tap()
 
-        let listed = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        let listed = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
         XCTAssertTrue(listed.waitForExistence(timeout: 5), "The saved note should appear in the list")
     }
 
@@ -57,7 +69,8 @@ final class FoldmarkUITests: XCTestCase {
         let firstSwitch = app.switches.firstMatch
         XCTAssertTrue(firstSwitch.waitForExistence(timeout: 10), "The focus panel should list bans as switches")
         let before = String(describing: firstSwitch.value)
-        firstSwitch.tap()
+        // The middle of the row is its label, so tap the switch itself.
+        firstSwitch.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
         let after = String(describing: firstSwitch.value)
         XCTAssertNotEqual(before, after, "Tapping a ban should change its switch")
     }
@@ -79,5 +92,22 @@ final class FoldmarkUITests: XCTestCase {
 
         XCTAssertTrue(element("addressField").waitForExistence(timeout: 10) || element("address").waitForExistence(timeout: 5),
                       "A new tab should open with an address bar")
+    }
+
+    /// A large iPhone on its side has the regular width of iPhone Duo's inner display: page and panel side by side.
+    func testWideLayoutShowsPageAndPanelTogether() throws {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        for screen in ["page", "notes", "assistant", "focus", "start", "tabs"] {
+            launch(screen: screen)
+            XCTAssertTrue(element("address").waitForExistence(timeout: 15) || element("newTab").exists)
+            sleep(3)
+            save("wide-\(screen)")
+        }
+        launch(screen: "notes")
+        let addNote = element("addNote")
+        guard addNote.waitForExistence(timeout: 15) else { return XCTFail("The notes panel should be open") }
+        try XCTSkipIf(app.windows.firstMatch.horizontalSizeClass != .regular, "Not a wide layout")
+        XCTAssertTrue(app.webViews.firstMatch.isHittable, "The page should stay usable beside the panel")
+        XCTAssertGreaterThan(addNote.frame.minX, app.webViews.firstMatch.frame.midX, "The panel should be beside the page")
     }
 }
