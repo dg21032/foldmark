@@ -43,6 +43,22 @@ struct QuoteVerifierTests {
     }
 }
 
+struct QuoteIndexTests {
+    @Test func spacelessScriptsNeedEightLetters() {
+        let index = QuoteIndex("政府は来年度の予算案を閣議決定した。")
+        #expect(index.find("来年度の予算案を閣議") == "来年度の予算案を閣議")
+        #expect(index.find("予算案") == nil)
+        let thai = QuoteIndex("รัฐบาลอนุมัติงบประมาณแล้ว")
+        #expect(thai.find("อนุมัติงบประมาณ") == "อนุมัติงบประมาณ")
+    }
+
+    @Test func oneIndexAnswersManyQuotes() {
+        let index = QuoteIndex("The council voted five to two.")
+        #expect(index.find("voted five to") == "voted five to")
+        #expect(index.find("Council VOTED five") == "council voted five")
+    }
+}
+
 struct ModelTests {
     @Test func articleDecodesFromTheScript() throws {
         let json = #"{"url":"https://a.example","title":"T","text":"x","access":"paid","wordCount":1,"isArticle":true}"#

@@ -10,7 +10,18 @@ struct FocusPanel: View {
         self.tab = tab
     }
 
-    private var host: String? { SiteHost.of(tab.url) }
+    /// The real host, as shown. Blocking and pausing apply to exactly this.
+    private var host: String? {
+        guard let url = tab.url, HostName.webHost(of: url) != nil else { return nil }
+        return url.shownHost
+    }
+
+    /// The form the feature store matches against.
+    private var matchHost: String? {
+        tab.url.flatMap { HostName.webHost(of: $0) }
+    }
+
+    private var paid: Bool { tab.article?.access == .paid }
 
     var body: some View {
         List {
@@ -46,11 +57,17 @@ struct FocusPanel: View {
         }
     }
 
+    private func rules(for host: String) -> [CustomRule] {
+        let temporary = tab.isPrivate ? model.features.temporaryRules : []
+        let match = matchHost ?? host
+        return (model.features.customRules + temporary).filter { HostName.matches(match, domain: $0.host) }
+    }
+
     @ViewBuilder private func customSection(_ host: String) -> some View {
-        let rules = model.features.customRules.filter { SiteHost.matches(host, $0.host) }
-        if !rules.isEmpty {
+        let found = rules(for: host)
+        if !found.isEmpty {
             Section("Hidden by you") {
-                ForEach(rules) { rule in
+                ForEach(found) { rule in
                     HStack {
                         Text(rule.label.isEmpty ? rule.selector : rule.label).lineLimit(2)
                         Spacer()
@@ -63,11 +80,12 @@ struct FocusPanel: View {
     }
 
     private func actionSection(_ host: String) -> some View {
-        let blocked = model.features.blockedHosts.first { SiteHost.matches(host, $0) }
-        let paused = model.features.pausedHosts.first { SiteHost.matches(host, $0) }
-        return Section(host) {
+        let match = matchHost ?? host
+        let blocked = model.features.blockedHosts.first { HostName.matches(match, domain: $0) }
+        let paused = model.features.pausedHosts.first { HostName.matches(match, domain: $0) }
+        return Section {
             Button("Hide something on this page", systemImage: "hand.tap") { pick() }
-                .disabled(tab.verdict != .allow || tab.error != nil)
+                .disabled(tab.verdict != .allow || tab.error != nil || paid)
             if let blocked {
                 Button("Unblock this site", systemImage: "lock.open") { unblock(blocked) }
             } else {
@@ -80,6 +98,10 @@ struct FocusPanel: View {
             } else {
                 Button("Show hidden parts for now", systemImage: "eye") { pause(host) }
             }
+        } header: {
+            Text(host)
+        } footer: {
+            if paid { Text("Your own hiding is off on subscriber pages.") }
         }
     }
 

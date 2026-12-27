@@ -5,7 +5,6 @@ import SwiftUI
 struct NotesPanel: View {
     @Environment(AppModel.self) private var model
     let tab: BrowserTab
-    @State private var editing: Note?
     @State private var deleted: Note?
     @State private var nothingSelected = false
 
@@ -24,7 +23,6 @@ struct NotesPanel: View {
     }
 
     var body: some View {
-        @Bindable var model = model
         List {
             actions
             status
@@ -32,12 +30,6 @@ struct NotesPanel: View {
             Section {
                 Button("All notes", systemImage: "books.vertical") { model.show(.allNotes) }
             }
-        }
-        .sheet(item: $model.noteDraft) { draft in
-            NoteEditor(draft: draft)
-        }
-        .sheet(item: $editing) { note in
-            NoteEditor(note: note)
         }
     }
 
@@ -59,7 +51,7 @@ struct NotesPanel: View {
     }
 
     @ViewBuilder private var status: some View {
-        if let message = model.notes.saveError {
+        ForEach(model.storeNotices, id: \.self) { message in
             Text(message).font(.footnote).foregroundStyle(.red)
         }
         if let note = deleted {
@@ -85,7 +77,7 @@ struct NotesPanel: View {
                         missing: tab.missingHighlights.contains(note.id),
                         focused: model.focusedNoteID == note.id,
                         jump: { jump(to: note) },
-                        edit: { editing = note })
+                        edit: { model.edit(note) })
                 .swipeActions {
                     Button("Delete", systemImage: "trash", role: .destructive) { delete(note) }
                 }
@@ -115,7 +107,7 @@ struct NotesPanel: View {
         if note.anchor != nil {
             tab.scrollToHighlight(note.id)
         } else {
-            editing = note
+            model.edit(note)
         }
     }
 

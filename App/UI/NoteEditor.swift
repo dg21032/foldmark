@@ -1,80 +1,88 @@
 import FoldCore
 import SwiftUI
 
-/// Writes a new note from a draft, or changes an existing one.
+/// Writes a new note, or changes an existing one. All of its state is in `AppModel`.
 struct NoteEditor: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    private let draft: NoteDraft?
-    private let note: Note?
-    @State private var text: String
-    @State private var color: HighlightColor
+    @State private var warningPrivate = false
     @FocusState private var focused: Bool
 
-    init(draft: NoteDraft) {
-        self.draft = draft
-        self.note = nil
-        _text = State(initialValue: "")
-        _color = State(initialValue: .yellow)
-    }
-
-    init(note: Note) {
-        self.draft = nil
-        self.note = note
-        _text = State(initialValue: note.text)
-        _color = State(initialValue: note.color)
+    private var existing: Note? {
+        guard let id = model.editingNoteID else { return nil }
+        return model.notes.notes.first { $0.id == id }
     }
 
     private var quote: String? {
-        draft?.anchor?.exact ?? note?.anchor?.exact
+        model.noteDraft?.anchor?.exact ?? existing?.anchor?.exact
     }
 
     private var canSave: Bool {
-        quote != nil || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        quote != nil || !model.noteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var body: some View {
         NavigationStack {
-            Form {
-                if let quote {
-                    Section("Quote") {
-                        Text(quote).font(.system(.body, design: .serif))
-                    }
-                }
-                Section("Note") {
-                    TextField("Write a note", text: $text, axis: .vertical)
-                        .lineLimit(4...12)
-                        .focused($focused)
-                        .accessibilityIdentifier("noteText")
-                }
-                Picker("Colour", selection: $color) {
-                    ForEach(HighlightColor.allCases, id: \.self) { value in
-                        Text(value.rawValue.capitalized).tag(value)
-                    }
+            form
+                .navigationTitle(model.editingNoteID == nil ? "New note" : "Edit note")
+                .toolbarTitleDisplayMode(.inline)
+                .toolbar { items }
+        }
+        .interactiveDismissDisabled()
+        .onAppear { focused = true }
+        .alert("Notes from private tabs are kept after the tab closes.", isPresented: $warningPrivate) {
+            Button("Keep note") { commit() }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    private var form: some View {
+        @Bindable var model = model
+        return Form {
+            if let quote {
+                Section("Quote") {
+                    Text(quote).font(.system(.body, design: .serif))
                 }
             }
-            .navigationTitle(note == nil ? "New note" : "Edit note")
-            .toolbarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }
-                        .disabled(!canSave)
-                        .accessibilityIdentifier("saveNote")
+            Section("Note") {
+                TextField("Write a note", text: $model.noteText, axis: .vertical)
+                    .lineLimit(4...12)
+                    .focused($focused)
+                    .accessibilityIdentifier("noteText")
+            }
+            Picker("Colour", selection: $model.noteColor) {
+                ForEach(HighlightColor.allCases, id: \.self) { value in
+                    Text(value.rawValue.capitalized).tag(value)
                 }
             }
         }
-        .onAppear { focused = true }
+    }
+
+    @ToolbarContentBuilder private var items: some ToolbarContent {
+        ToolbarItem(placement: .cancellationAction) {
+            Button("Cancel") { model.endNoteEditing() }
+        }
+        ToolbarItem(placement: .confirmationAction) {
+            Button("Save") { save() }
+                .disabled(!canSave)
+                .accessibilityIdentifier("saveNote")
+        }
     }
 
     private func save() {
-        if let note {
-            model.notes.update(note.id, text: text, color: color)
-        } else if let draft {
-            model.notes.add(text: text, url: draft.url, title: draft.title, anchor: draft.anchor, color: color)
+        if model.noteDraft != nil && model.draftIsPrivate {
+            warningPrivate = true
+        } else {
+            commit()
         }
-        dismiss()
+    }
+
+    private func commit() {
+        if let note = existing {
+            model.notes.update(note.id, text: model.noteText, color: model.noteColor)
+        } else if let draft = model.noteDraft {
+            model.notes.add(text: model.noteText, url: draft.url, title: draft.title,
+                            anchor: draft.anchor, color: model.noteColor)
+        }
+        model.endNoteEditing()
     }
 }

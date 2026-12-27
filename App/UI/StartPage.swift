@@ -15,6 +15,7 @@ struct StartPage: View {
                 header
             }
             .listRowBackground(Color.clear)
+            notices
             bookmarks
             recentNotes
         }
@@ -40,6 +41,17 @@ struct StartPage: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical)
+    }
+
+    @ViewBuilder private var notices: some View {
+        if !model.storeNotices.isEmpty {
+            Section {
+                ForEach(model.storeNotices, id: \.self) { message in
+                    Label(message, systemImage: "exclamationmark.triangle")
+                        .font(.footnote)
+                }
+            }
+        }
     }
 
     @ViewBuilder private var bookmarks: some View {

@@ -39,7 +39,20 @@ final class AppModel {
     let assistant: PageAssistant
 
     var panel: Panel?
-    var noteDraft: NoteDraft?
+    /// A note being written. The editor's state lives here so that folding the phone keeps it.
+    var noteDraft: NoteDraft? {
+        didSet {
+            guard noteDraft != nil else { return }
+            editingNoteID = nil
+            noteText = ""
+            noteColor = .yellow
+            draftIsPrivate = tabs.selected.isPrivate
+        }
+    }
+    private(set) var editingNoteID: UUID?
+    var noteText = ""
+    var noteColor: HighlightColor = .yellow
+    private(set) var draftIsPrivate = false
     var screen: AppScreen?
     /// The note whose highlight was tapped on the page.
     var focusedNoteID: UUID?
@@ -60,12 +73,22 @@ final class AppModel {
         let notes = NoteStore(fileURL: folder?.appendingPathComponent("notes.json"))
         let features = FeatureStore(fileURL: folder?.appendingPathComponent("features.json"))
         let library = LibraryStore(fileURL: folder?.appendingPathComponent("library.json"))
-        let sessionURL = folder?.appendingPathComponent("session.json")
+        var sessionURL = folder?.appendingPathComponent("session.json")
         let context = BrowserContext(notes: notes, features: features, library: library)
 
         var session: TabSession?
-        if let sessionURL, let data = try? Data(contentsOf: sessionURL) {
-            session = try? JSONDecoder().decode(TabSession.self, from: data)
+        if let file = sessionURL, FileManager.default.fileExists(atPath: file.path) {
+            if let data = try? Data(contentsOf: file) {
+                session = try? JSONDecoder().decode(TabSession.self, from: data)
+                if session == nil {
+                    // Keep the damaged file rather than saving over it.
+                    let aside = file.appendingPathExtension("damaged-\(Int(Date().timeIntervalSince1970))")
+                    try? FileManager.default.moveItem(at: file, to: aside)
+                }
+            } else {
+                // Unreadable for now: leave it alone.
+                sessionURL = nil
+            }
         }
 
         self.notes = notes
@@ -129,6 +152,32 @@ final class AppModel {
     func show(_ screen: AppScreen) {
         if isCompactLayout { panel = nil }
         self.screen = screen
+    }
+
+    var isEditingNote: Bool { noteDraft != nil || editingNoteID != nil }
+
+    func edit(_ note: Note) {
+        noteDraft = nil
+        noteText = note.text
+        noteColor = note.color
+        editingNoteID = note.id
+    }
+
+    func endNoteEditing() {
+        noteDraft = nil
+        editingNoteID = nil
+        noteText = ""
+    }
+
+    /// Anything the person should know about saving and loading.
+    var storeNotices: [String] {
+        let all = [notes.loadNotice, notes.saveError, features.loadNotice, features.saveError,
+                   library.loadNotice, library.saveError]
+        var seen: [String] = []
+        for case let message? in all where !seen.contains(message) {
+            seen.append(message)
+        }
+        return seen
     }
 
     func togglePanel(_ value: Panel) {

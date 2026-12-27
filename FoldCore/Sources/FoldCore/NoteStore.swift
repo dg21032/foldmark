@@ -7,6 +7,8 @@ public final class NoteStore {
     /// Newest first.
     public private(set) var notes: [Note] = []
     public private(set) var saveError: String?
+    /// Set when loading the saved file went wrong.
+    public private(set) var loadNotice: String?
 
     private let file: JSONFile
     private let blocked: String?
@@ -14,11 +16,12 @@ public final class NoteStore {
     /// Pass nil to keep notes in memory only.
     public init(fileURL: URL?) {
         let file = JSONFile(url: fileURL)
-        let loaded = file.load([Note].self)
+        let loaded: LoadResult<LossyList<Note>> = file.load(LossyList<Note>.self)
         self.file = file
         self.blocked = loaded.blocked
-        self.notes = (loaded.value ?? []).sorted { $0.createdAt > $1.createdAt }
+        self.notes = (loaded.value?.items ?? []).sorted { $0.createdAt > $1.createdAt }
         self.saveError = loaded.blocked
+        self.loadNotice = loaded.notice
     }
 
     public func notes(for key: PageKey) -> [Note] {

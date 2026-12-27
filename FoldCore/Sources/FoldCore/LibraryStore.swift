@@ -15,9 +15,18 @@ public struct VisitedPage: Identifiable, Codable, Hashable, Sendable {
     }
 }
 
-private struct LibraryData: Codable {
+private struct LibraryData: Encodable {
     var history: [VisitedPage]
     var bookmarks: [VisitedPage]
+}
+
+private struct LoadedLibrary: Decodable, PartialRecords {
+    var history: LossyList<VisitedPage>?
+    var bookmarks: LossyList<VisitedPage>?
+
+    var dropped: Int {
+        return (history?.dropped ?? 0) + (bookmarks?.dropped ?? 0)
+    }
 }
 
 private struct Suggestion {
@@ -33,6 +42,8 @@ public final class LibraryStore {
     public private(set) var history: [VisitedPage] = []
     public private(set) var bookmarks: [VisitedPage] = []
     public private(set) var saveError: String?
+    /// Set when loading the saved file went wrong.
+    public private(set) var loadNotice: String?
 
     private static let historyLimit: Int = 2000
 
@@ -41,12 +52,13 @@ public final class LibraryStore {
 
     public init(fileURL: URL?) {
         let file = JSONFile(url: fileURL)
-        let loaded = file.load(LibraryData.self)
+        let loaded = file.load(LoadedLibrary.self)
         self.file = file
         self.blocked = loaded.blocked
-        self.history = loaded.value?.history ?? []
-        self.bookmarks = loaded.value?.bookmarks ?? []
+        self.history = loaded.value?.history?.items ?? []
+        self.bookmarks = loaded.value?.bookmarks?.items ?? []
         self.saveError = loaded.blocked
+        self.loadNotice = loaded.notice
     }
 
     public func recordVisit(url: URL, title: String) {

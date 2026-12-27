@@ -1,6 +1,6 @@
 import Foundation
 
-/// Identifies a page regardless of scheme, mobile subdomain, fragment or tracking parameters.
+/// Identifies a page regardless of scheme, `www.`, the mobile subdomain of a catalog site, fragment or tracking parameters.
 public struct PageKey: Hashable, Codable, Sendable {
     public let value: String
 

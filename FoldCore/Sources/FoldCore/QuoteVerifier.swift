@@ -1,7 +1,7 @@
 import Foundation
 
 /// Folded text plus, for every folded scalar, where it came from in the source.
-private struct FoldedText {
+private struct FoldedText: Sendable {
     var scalars: [Unicode.Scalar] = []
     var starts: [String.Index] = []
     var ends: [String.Index] = []
@@ -51,13 +51,21 @@ private struct FoldedText {
     }
 }
 
-/// Checks that a quote really is in a text.
-public enum QuoteVerifier {
-    /// The source's own wording of `quote`, or nil when it is absent or under 3 words.
-    public static func find(_ quote: String, in text: String) -> String? {
-        var needle: [Unicode.Scalar] = trimSpaces(FoldedText(quote).scalars)
-        let haystack = FoldedText(text)
-        if wordCount(needle) >= 3, let found = search(needle, in: haystack, source: text) {
+/// A text folded once, for checking many quotes against it.
+public struct QuoteIndex: Sendable {
+    private let text: String
+    private let folded: FoldedText
+
+    public init(_ text: String) {
+        self.text = text
+        self.folded = FoldedText(text)
+    }
+
+    /// The source's own wording of `quote`, or nil when it is absent or too short:
+    /// under 3 words, or under 8 letters in a script written without spaces.
+    public func find(_ quote: String) -> String? {
+        var needle: [Unicode.Scalar] = QuoteIndex.trimSpaces(FoldedText(quote).scalars)
+        if QuoteIndex.isLongEnough(needle), let found = search(needle) {
             return found
         }
         // A quote is often handed over already wrapped in quotation marks.
@@ -67,14 +75,42 @@ public enum QuoteVerifier {
         while let last = needle.last, last == "\"" || last == "'" {
             needle.removeLast()
         }
-        needle = trimSpaces(needle)
-        if wordCount(needle) < 3 {
+        needle = QuoteIndex.trimSpaces(needle)
+        if !QuoteIndex.isLongEnough(needle) {
             return nil
         }
-        return search(needle, in: haystack, source: text)
+        return search(needle)
     }
 
-    private static func search(_ needle: [Unicode.Scalar], in haystack: FoldedText, source: String) -> String? {
+    private static func isLongEnough(_ needle: [Unicode.Scalar]) -> Bool {
+        var letters: Int = 0
+        for scalar in needle where isSpaceless(scalar) {
+            switch scalar.properties.generalCategory {
+            case .otherLetter, .modifierLetter: letters += 1
+            default: break
+            }
+        }
+        return letters >= 8 || wordCount(needle) >= 3
+    }
+
+    /// Thai, Lao, Myanmar, Khmer, kana and Han.
+    private static func isSpaceless(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x0E00...0x0EFF, 0x1000...0x109F, 0x1780...0x17FF, 0x3040...0x30FF, 0x3400...0x4DBF,
+             0x4E00...0x9FFF, 0xF900...0xFAFF, 0xFF66...0xFF9F, 0x20000...0x3FFFF:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// True when two neighbouring scalars are parts of one word.
+    private static func joins(_ a: Unicode.Scalar, _ b: Unicode.Scalar) -> Bool {
+        return isWordScalar(a) && isWordScalar(b) && !isSpaceless(a) && !isSpaceless(b)
+    }
+
+    private func search(_ needle: [Unicode.Scalar]) -> String? {
+        let haystack: FoldedText = folded
         let count: Int = needle.count
         if count == 0 || haystack.scalars.count < count {
             return nil
@@ -88,16 +124,16 @@ public enum QuoteVerifier {
                 continue
             }
             // Don't match from or to the middle of a word.
-            if start > 0 && isWordScalar(needle[0]) && isWordScalar(haystack.scalars[start - 1]) {
+            if start > 0 && QuoteIndex.joins(haystack.scalars[start - 1], needle[0]) {
                 continue
             }
             let after: Int = start + count
-            if after < haystack.scalars.count && isWordScalar(needle[count - 1]) && isWordScalar(haystack.scalars[after]) {
+            if after < haystack.scalars.count && QuoteIndex.joins(needle[count - 1], haystack.scalars[after]) {
                 continue
             }
             let lower: String.Index = haystack.starts[start]
             let upper: String.Index = haystack.ends[after - 1]
-            return String(String.UnicodeScalarView(source.unicodeScalars[lower..<upper]))
+            return String(String.UnicodeScalarView(text.unicodeScalars[lower..<upper]))
         }
         return nil
     }
@@ -135,5 +171,12 @@ public enum QuoteVerifier {
             }
         }
         return count
+    }
+}
+
+/// Checks that a quote really is in a text.
+public enum QuoteVerifier {
+    public static func find(_ quote: String, in text: String) -> String? {
+        return QuoteIndex(text).find(quote)
     }
 }

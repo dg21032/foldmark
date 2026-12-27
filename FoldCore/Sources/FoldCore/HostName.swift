@@ -1,11 +1,15 @@
 import Foundation
 
 /// Shared host normalisation for page keys, blocking and site matching.
-enum HostName {
-    private static let prefixes: [String] = ["www.", "m.", "mobile.", "amp."]
+public enum HostName {
+    private static let mobilePrefixes: [String] = ["m.", "mobile.", "amp."]
 
-    /// Lowercases, drops a trailing dot and mobile-style prefixes, and treats twitter.com as x.com.
-    static func canonical(_ host: String) -> String {
+    /// Mobile-style prefixes are only an alias on these. Elsewhere `m.` can be somebody else's site.
+    private static let aliasedHosts: Set<String> = Set(FeatureCatalog.shared.sites.flatMap { $0.hosts })
+
+    /// Lowercases, drops a trailing dot and `www.` (and, for catalog sites, mobile-style prefixes),
+    /// and treats twitter.com as x.com. For matching; show people the real host.
+    public static func canonical(_ host: String) -> String {
         var result: String = host.lowercased()
         while result.hasSuffix(".") {
             result.removeLast()
@@ -13,9 +17,16 @@ enum HostName {
         var stripped: Bool = true
         while stripped {
             stripped = false
-            for prefix in prefixes where result.hasPrefix(prefix) {
-                let rest: String = String(result.dropFirst(prefix.count))
+            if result.hasPrefix("www.") {
+                let rest: String = String(result.dropFirst(4))
                 if rest.contains(".") {
+                    result = rest
+                    stripped = true
+                }
+            }
+            for prefix in mobilePrefixes where result.hasPrefix(prefix) {
+                let rest: String = String(result.dropFirst(prefix.count))
+                if aliasedHosts.contains(rest) {
                     result = rest
                     stripped = true
                     break
@@ -55,12 +66,12 @@ enum HostName {
     }
 
     /// True when `host` is `domain` or one of its subdomains. Both must be canonical.
-    static func matches(_ host: String, domain: String) -> Bool {
+    public static func matches(_ host: String, domain: String) -> Bool {
         return host == domain || host.hasSuffix("." + domain)
     }
 
     /// The canonical host of an http(s) URL.
-    static func webHost(of url: URL) -> String? {
+    public static func webHost(of url: URL) -> String? {
         guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
             return nil
         }

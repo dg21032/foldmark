@@ -7,6 +7,7 @@ import FoldCore
 struct WebPageEntity: AppEntity, Transferable {
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Web page"
     static var defaultQuery = WebPageQuery()
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
 
     var id: String
     var title: String
@@ -72,6 +73,7 @@ struct WebPageQuery: EntityStringQuery {
 struct NoteEntity: AppEntity {
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Note"
     static var defaultQuery = NoteQuery()
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
 
     var id: UUID
     var text: String

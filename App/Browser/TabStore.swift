@@ -47,7 +47,7 @@ final class TabStore {
     /// What is saved on disk. Private tabs are never part of it.
     var session: TabSession {
         let saved: [SavedTab] = tabs.compactMap { tab in
-            guard !tab.isPrivate, let url = tab.url, SiteHost.of(url) != nil else { return nil }
+            guard !tab.isPrivate, let url = tab.url, HostName.webHost(of: url) != nil else { return nil }
             return SavedTab(id: tab.id, url: url, title: tab.title)
         }
         let current = selected.isPrivate ? nil : selectedID
@@ -78,7 +78,7 @@ final class TabStore {
     func close(_ id: UUID) {
         guard let index = tabs.firstIndex(where: { $0.id == id }) else { return }
         let tab = tabs[index]
-        if !tab.isPrivate, let url = tab.url, SiteHost.of(url) != nil {
+        if !tab.isPrivate, let url = tab.url, HostName.webHost(of: url) != nil {
             closed.append(url)
             if closed.count > 20 { closed.removeFirst() }
         }
@@ -94,6 +94,7 @@ final class TabStore {
         }
         if !tabs.contains(where: { $0.isPrivate }) {
             privateData = nil
+            context.features.clearTemporaryRules()
         }
         context.onSessionChange()
     }
@@ -118,11 +119,8 @@ final class TabStore {
             configuration.websiteDataStore = WKWebsiteDataStore.default()
         }
         configuration.allowsInlineMediaPlayback = true
-        if context.features.isBanned("global.autoplay") {
-            configuration.mediaTypesRequiringUserActionForPlayback = .all
-        } else {
-            configuration.mediaTypesRequiringUserActionForPlayback = []
-        }
+        // Autoplay is stopped by the page script, which follows the switch in open tabs too.
+        configuration.mediaTypesRequiringUserActionForPlayback = []
         let tab = BrowserTab(id: id, isPrivate: isPrivate, configuration: configuration,
                              context: context, isPopup: false)
         tab.owner = self

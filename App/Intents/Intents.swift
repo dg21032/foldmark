@@ -26,11 +26,12 @@ private enum SiriPage {
     static func article(_ page: WebPageEntity?) async throws -> Article {
         let tab = try SiriPage.tab(page)
         do {
-            return try await PageAssistant.readPage(tab)
+            // Siri gives up on an intent that takes long, so don't wait long for the page.
+            return try await PageAssistant.readPage(tab, timeout: .seconds(12))
         } catch is CancellationError {
             throw CancellationError()
         } catch {
-            throw SiriError(message: "Open Foldmark and let the page finish loading first.")
+            throw SiriError(message: PageAssistant.message(for: error))
         }
     }
 
@@ -68,6 +69,7 @@ private enum SiriPage {
 }
 
 struct SummarizePageIntent: AppIntent {
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
     static var title: LocalizedStringResource = "Summarize page"
     static var description = IntentDescription("Summarizes a page open in Foldmark, on this device.")
 
@@ -84,6 +86,7 @@ struct SummarizePageIntent: AppIntent {
 }
 
 struct AskPageIntent: AppIntent {
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
     static var title: LocalizedStringResource = "Ask about page"
     static var description = IntentDescription("Answers a question from a page open in Foldmark.")
 
@@ -103,6 +106,7 @@ struct AskPageIntent: AppIntent {
 }
 
 struct CheckFramingIntent: AppIntent {
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
     static var title: LocalizedStringResource = "Check framing"
     static var description = IntentDescription("Points out loaded wording and sourcing on a page.")
 
@@ -122,7 +126,7 @@ struct CheckFramingIntent: AppIntent {
         }
         let count = report.examples.count
         let spoken = count == 0
-            ? BiasReport.noExamples
+            ? report.emptyNote
             : "Found \(count) wording \(count == 1 ? "example" : "examples") to notice. The details are in the result."
         return .result(value: report.plainText + SiriPage.paidNote(article),
                        dialog: IntentDialog(stringLiteral: spoken))
@@ -130,6 +134,7 @@ struct CheckFramingIntent: AppIntent {
 }
 
 struct AddNoteIntent: AppIntent {
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
     static var title: LocalizedStringResource = "Add note to page"
     static var description = IntentDescription("Saves a note on a page open in Foldmark.")
 
@@ -152,6 +157,7 @@ struct AddNoteIntent: AppIntent {
 }
 
 struct FindNotesIntent: AppIntent {
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
     static var title: LocalizedStringResource = "Find notes"
     static var description = IntentDescription("Searches your Foldmark notes.")
 
@@ -160,10 +166,11 @@ struct FindNotesIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<[NoteEntity]> & ProvidesDialog {
-        let found = AppModel.shared.notes.search(query).prefix(20).map { NoteEntity(note: $0) }
+        let all = AppModel.shared.notes.search(query)
+        let found = all.prefix(20).map { NoteEntity(note: $0) }
         let spoken: String
         if let first = found.first {
-            spoken = "Found \(found.count) \(found.count == 1 ? "note" : "notes"). First: \(first.text.prefix(120))"
+            spoken = "Found \(all.count) \(all.count == 1 ? "note" : "notes"). First: \(first.text.prefix(120))"
         } else {
             spoken = "No notes match."
         }
@@ -172,6 +179,7 @@ struct FindNotesIntent: AppIntent {
 }
 
 struct OpenPageIntent: AppIntent {
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
     static var title: LocalizedStringResource = "Open page"
     static var description = IntentDescription("Opens a web address in Foldmark.")
     static let supportedModes: IntentModes = .foreground
@@ -192,6 +200,7 @@ struct OpenPageIntent: AppIntent {
 
 /// Only ever tightens. Lifting a ban or unblocking a site has to be done in the app.
 struct SetFeatureBanIntent: AppIntent {
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
     static var title: LocalizedStringResource = "Ban feature or block site"
     static var description = IntentDescription("Turns on a feature ban or blocks a site. Undo it in the app.")
 

@@ -27,12 +27,6 @@ struct BrowserScreen: View {
         .onChange(of: model.notes.notes) {
             for tab in model.tabs.tabs { tab.refreshHighlights() }
         }
-        .onChange(of: model.noteDraft?.id) {
-            if model.noteDraft != nil && model.panel != .notes {
-                model.screen = nil
-                model.panel = .notes
-            }
-        }
     }
 
     private var bars: BrowserToolbar {
@@ -58,12 +52,15 @@ struct BrowserScreen: View {
     private var sheetBinding: Binding<ActiveSheet?> {
         Binding(
             get: {
+                // The editor is presented from the root, so folding the phone does not dismiss it.
+                if model.isEditingNote { return .editor }
                 if let screen = model.screen { return .screen(screen) }
                 if isCompact, let panel = model.panel { return .panel(panel) }
                 return nil
             },
             set: { value in
-                guard value == nil else { return }
+                // The editor closes only through its own buttons.
+                guard value == nil, !model.isEditingNote else { return }
                 if model.screen != nil {
                     model.screen = nil
                 } else if model.isCompactLayout {
@@ -78,12 +75,14 @@ struct BrowserScreen: View {
 enum ActiveSheet: Identifiable {
     case screen(AppScreen)
     case panel(Panel)
+    case editor
 
     var id: String {
         switch self {
         case .screen(let screen): return "screen-" + screen.rawValue
         // One identity for all panels, so switching panels does not re-present the sheet.
         case .panel: return "panel"
+        case .editor: return "editor"
         }
     }
 }
@@ -94,6 +93,8 @@ private struct SheetContent: View {
 
     var body: some View {
         switch sheet {
+        case .editor:
+            NoteEditor()
         case .screen(let screen):
             screenView(screen)
         case .panel(let panel):

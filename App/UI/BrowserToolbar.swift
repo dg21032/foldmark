@@ -97,7 +97,7 @@ private struct AddressButton: View {
 
     private var label: String {
         guard let url = tab.url else { return "Search or enter address" }
-        return SiteHost.of(url) ?? url.absoluteString
+        return url.shownHost ?? url.absoluteString
     }
 
     var body: some View {
@@ -111,7 +111,7 @@ private struct AddressButton: View {
                 } else if tab.url?.scheme?.lowercased() == "https" {
                     Image(systemName: "lock.fill").font(.caption)
                 }
-                Text(label).lineLimit(1).truncationMode(.middle)
+                Text(label).lineLimit(1).truncationMode(.head)
             }
             .font(.subheadline)
             .frame(minWidth: 120, maxWidth: 320, minHeight: 36)

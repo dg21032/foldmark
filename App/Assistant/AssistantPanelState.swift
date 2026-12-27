@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 import FoldCore
 
 enum AssistantMode: String, CaseIterable, Identifiable, Sendable {
@@ -22,6 +23,10 @@ struct PageResults {
     var url: URL
     var title: String
     var paid = false
+    /// Tells a changed page from the one the results were made from.
+    var fingerprint = 0
+    /// Set for private tabs: the results go when the tab does.
+    var privateTab: UUID?
     var summaries: [SummaryStyle: String] = [:]
     var exchanges: [Exchange] = []
     var framing: BiasReport?
@@ -52,6 +57,7 @@ final class AssistantPanelState {
 
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var runID = 0
+    @ObservationIgnored private var watchingTabs = false
 
     func start(key: String, mode: AssistantMode, question: String = "",
                work: @escaping @MainActor (Int) async throws -> Void) {
@@ -63,11 +69,16 @@ final class AssistantPanelState {
         task = Task { @MainActor in
             do {
                 try await work(id)
+                if id == self.runID && !Task.isCancelled {
+                    self.announce(mode == .ask ? "Answer ready" : mode.title + " ready")
+                }
             } catch is CancellationError {
                 // Stopped or replaced.
             } catch {
                 if id == self.runID && !Task.isCancelled {
-                    self.failure = (key: key, mode: mode, message: PageAssistant.message(for: error))
+                    let message = PageAssistant.message(for: error)
+                    self.failure = (key: key, mode: mode, message: message)
+                    self.announce(message)
                 }
             }
             if id == self.runID { self.running = nil }
@@ -78,13 +89,46 @@ final class AssistantPanelState {
         if running?.id == id { running?.partial = partial }
     }
 
-    func save(key: String, url: URL, title: String, paid: Bool, change: (inout PageResults) -> Void) {
-        var page = pages[key] ?? PageResults(url: url, title: title)
+    func save(key: String, tab: BrowserTab, url: URL, article: Article, change: (inout PageResults) -> Void) {
+        if tab.isPrivate {
+            // Closed while the request ran.
+            guard AppModel.shared.tabs.tabs.contains(where: { $0.id == tab.id }) else { return }
+            watchTabs()
+        }
+        var page = pages[key] ?? PageResults(url: url, title: article.title)
         page.url = url
-        page.title = title
-        page.paid = paid
+        page.title = article.title
+        page.paid = article.access == .paid
+        page.fingerprint = article.text.hashValue
+        page.privateTab = tab.isPrivate ? tab.id : nil
         change(&page)
         pages[key] = page
+    }
+
+    private func watchTabs() {
+        if watchingTabs { return }
+        watchingTabs = true
+        withObservationTracking {
+            _ = AppModel.shared.tabs.tabs.map { $0.id }
+        } onChange: {
+            Task { @MainActor in
+                self.watchingTabs = false
+                self.purgeClosedTabs()
+            }
+        }
+    }
+
+    private func purgeClosedTabs() {
+        let open = Set(AppModel.shared.tabs.tabs.map { $0.id })
+        pages = pages.filter { entry in
+            guard let id = entry.value.privateTab else { return true }
+            return open.contains(id)
+        }
+        if pages.values.contains(where: { $0.privateTab != nil }) { watchTabs() }
+    }
+
+    private func announce(_ message: String) {
+        AccessibilityNotification.Announcement(message).post()
     }
 
     func stop() {

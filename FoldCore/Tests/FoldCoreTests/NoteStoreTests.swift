@@ -64,6 +64,28 @@ struct NoteStoreTests {
         #expect(kept == "not json")
     }
 
+    @Test func oneDamagedRecordKeepsTheOthers() throws {
+        let file = temporaryFile()
+        let first = NoteStore(fileURL: file)
+        first.add(text: "kept", url: url("https://a.example"), title: "A", anchor: nil, color: .green)
+        let saved = try String(contentsOf: file, encoding: .utf8)
+        try write("[{\"id\":1}," + String(saved.dropFirst()), to: file)
+        let store = NoteStore(fileURL: file)
+        #expect(store.notes.map { $0.text } == ["kept"])
+        #expect(store.loadNotice != nil)
+        #expect(try siblings(of: file).contains { $0.hasPrefix("store.damaged-") })
+    }
+
+    @Test func unreadableFileIsLeftAlone() throws {
+        // A directory exists but cannot be read as a file.
+        let file = temporaryFile()
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)
+        let store = NoteStore(fileURL: file)
+        store.add(text: "x", url: url("https://a.example"), title: "A", anchor: nil, color: .green)
+        #expect(store.saveError != nil)
+        #expect(try siblings(of: file) == ["store.json"])
+    }
+
     @Test func datesRoundTrip() {
         let date = StoreDate.canonical(Date(timeIntervalSince1970: 1_800_000_000.1234))
         #expect(StoreDate.date(from: StoreDate.string(from: date)) == date)

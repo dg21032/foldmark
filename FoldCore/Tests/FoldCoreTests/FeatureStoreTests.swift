@@ -56,6 +56,31 @@ struct FeatureStoreTests {
         #expect(store.customRules.isEmpty)
     }
 
+    @Test func paidAndTemporaryRules() throws {
+        let file = temporaryFile()
+        let store = FeatureStore(fileURL: file, catalog: testCatalog)
+        store.addRule(selector: "#saved", label: "s", host: "youtube.com")
+        store.addTemporaryRule(selector: "#private", label: "p", host: "youtube.com")
+        let page = url("https://youtube.com/")
+        #expect(store.config(for: page).hide == [".shorts", "#saved"])
+        #expect(store.config(for: page, isPrivate: true).hide == [".shorts", "#saved", "#private"])
+        #expect(store.config(for: page, isPaid: true, isPrivate: true).hide == [".shorts"])
+        let saved = try String(contentsOf: file, encoding: .utf8)
+        #expect(!saved.contains("#private"))
+        store.clearTemporaryRules()
+        #expect(store.temporaryRules.isEmpty)
+    }
+
+    @Test func mobilePrefixIsOnlyAnAliasOnCatalogSites() {
+        let store = FeatureStore(fileURL: nil, catalog: testCatalog)
+        store.blockHost("m.github.io")
+        #expect(store.blockedHosts == ["m.github.io"])
+        #expect(store.verdict(for: url("https://other.github.io")) == .allow)
+        #expect(HostName.canonical("m.youtube.com") == "youtube.com")
+        #expect(HostName.canonical("www.example.com") == "example.com")
+        #expect(HostName.canonical("amp.example.com") == "amp.example.com")
+    }
+
     @Test func persistsOnlyDifferences() throws {
         let file = temporaryFile()
         let store = FeatureStore(fileURL: file, catalog: testCatalog)

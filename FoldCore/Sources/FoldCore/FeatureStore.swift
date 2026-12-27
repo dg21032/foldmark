@@ -2,11 +2,22 @@ import Foundation
 import Observation
 
 /// Only what differs from the catalog's defaults is kept.
-private struct FeatureSettings: Codable {
+private struct FeatureSettings: Encodable {
     var overrides: [String: Bool]?
     var blockedHosts: [String]?
     var customRules: [CustomRule]?
     var delaysLoosening: Bool?
+}
+
+private struct LoadedSettings: Decodable, PartialRecords {
+    var overrides: [String: Bool]?
+    var blockedHosts: LossyList<String>?
+    var customRules: LossyList<CustomRule>?
+    var delaysLoosening: Bool?
+
+    var dropped: Int {
+        return (blockedHosts?.dropped ?? 0) + (customRules?.dropped ?? 0)
+    }
 }
 
 @MainActor
@@ -18,10 +29,14 @@ public final class FeatureStore {
 
     public private(set) var blockedHosts: [String] = []
     public private(set) var customRules: [CustomRule] = []
+    /// Rules picked in private tabs. In memory only, and applied only to private tabs.
+    public private(set) var temporaryRules: [CustomRule] = []
     /// In memory only.
     public private(set) var pausedHosts: Set<String> = []
     public private(set) var revision: Int = 0
     public private(set) var saveError: String?
+    /// Set when loading the saved file went wrong.
+    public private(set) var loadNotice: String?
 
     private var overrides: [String: Bool] = [:]
     private var delaysLooseningValue: Bool = true
@@ -42,7 +57,7 @@ public final class FeatureStore {
 
     public init(fileURL: URL?, catalog: FeatureCatalog = .shared) {
         let file = JSONFile(url: fileURL)
-        let loaded = file.load(FeatureSettings.self)
+        let loaded = file.load(LoadedSettings.self)
         var compiled: [String: NSRegularExpression] = [:]
         for site in catalog.sites {
             for feature in site.features {
@@ -56,10 +71,11 @@ public final class FeatureStore {
         self.blocked = loaded.blocked
         self.patterns = compiled
         self.overrides = loaded.value?.overrides ?? [:]
-        self.blockedHosts = loaded.value?.blockedHosts ?? []
-        self.customRules = loaded.value?.customRules ?? []
+        self.blockedHosts = loaded.value?.blockedHosts?.items ?? []
+        self.customRules = loaded.value?.customRules?.items ?? []
         self.delaysLooseningValue = loaded.value?.delaysLoosening ?? true
         self.saveError = loaded.blocked
+        self.loadNotice = loaded.notice
     }
 
     public func isBanned(_ featureID: String) -> Bool {
@@ -107,7 +123,30 @@ public final class FeatureStore {
         changed()
     }
 
+    public func addTemporaryRule(selector: String, label: String, host: String) {
+        let trimmed: String = selector.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let name = HostName.fromUserInput(host),
+              !temporaryRules.contains(where: { $0.host == name && $0.selector == trimmed }) else {
+            return
+        }
+        temporaryRules.append(CustomRule(host: name, selector: trimmed, label: label))
+        revision += 1
+    }
+
+    public func clearTemporaryRules() {
+        if temporaryRules.isEmpty {
+            return
+        }
+        temporaryRules = []
+        revision += 1
+    }
+
     public func removeRule(_ id: UUID) {
+        if temporaryRules.contains(where: { $0.id == id }) {
+            temporaryRules.removeAll { $0.id == id }
+            revision += 1
+            return
+        }
         guard customRules.contains(where: { $0.id == id }) else {
             return
         }
@@ -128,7 +167,8 @@ public final class FeatureStore {
         revision += 1
     }
 
-    public func config(for url: URL?) -> RuleConfig {
+    /// On a paid article the person's own hide rules are left out, so nothing they picked can hide a paywall.
+    public func config(for url: URL?, isPaid: Bool = false, isPrivate: Bool = false) -> RuleConfig {
         var config = RuleConfig(stopAutoplay: isBanned("global.autoplay"),
                                 endInfiniteScroll: isBanned("global.infiniteScroll"),
                                 cleanOverlays: isBanned("global.overlays"))
@@ -149,8 +189,9 @@ public final class FeatureStore {
                 }
             }
         }
-        if !paused {
-            for rule in customRules where HostName.matches(host, domain: rule.host) {
+        if !paused && !isPaid {
+            let rules: [CustomRule] = isPrivate ? customRules + temporaryRules : customRules
+            for rule in rules where HostName.matches(host, domain: rule.host) {
                 config.hide.append(rule.selector)
             }
         }

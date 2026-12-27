@@ -20,7 +20,7 @@ final class BrowserTab: NSObject, Identifiable {
     /// What the web view holds while a block screen is up.
     private enum BlockSource {
         case none
-        /// The navigation was stopped; the web view still has the page before it.
+        /// Our address differs from the web view's on purpose: a stopped navigation, or the start page.
         case stopped
         /// The web view is on the blocked page itself.
         case showing
@@ -30,18 +30,24 @@ final class BrowserTab: NSObject, Identifiable {
     let isPrivate: Bool
     let webView: WKWebView
 
-    private(set) var url: URL?
+    private(set) var url: URL? {
+        didSet { updateMediaSuspension() }
+    }
     var title: String = ""
     var isLoading: Bool = false
     var progress: Double = 0
     var canGoBack: Bool = false
     var canGoForward: Bool = false
-    private(set) var verdict: PageVerdict = .allow
+    private(set) var verdict: PageVerdict = .allow {
+        didSet { updateMediaSuspension() }
+    }
     private(set) var error: PageError?
     private(set) var article: Article?
     var isReading: Bool = false
     private(set) var missingHighlights: Set<UUID> = []
     private(set) var isPicking: Bool = false
+    /// False from the start of a navigation until the page has stopped changing.
+    private(set) var isSettled: Bool = false
 
     let context: BrowserContext
     let throttler = PopupThrottler()
@@ -53,6 +59,13 @@ final class BrowserTab: NSObject, Identifiable {
     @ObservationIgnored private var attachedRules: WKContentRuleList?
     @ObservationIgnored private var lastCrash: Date?
     @ObservationIgnored private var pageTask: Task<Void, Never>?
+    /// The address of the document on screen, as opposed to one still loading.
+    @ObservationIgnored private var committedURL: URL?
+    @ObservationIgnored private var redirects: [URL: Date] = [:]
+    @ObservationIgnored private var replacing: (page: URL, since: Date)?
+    @ObservationIgnored private var paidPages: Set<PageKey> = []
+    @ObservationIgnored private var mediaSuspended = false
+    @ObservationIgnored private var reader: ReaderHost?
 
     init(id: UUID, isPrivate: Bool, configuration: WKWebViewConfiguration,
          context: BrowserContext, isPopup: Bool) {
@@ -126,6 +139,7 @@ final class BrowserTab: NSObject, Identifiable {
     func shutDown() {
         pageTask?.cancel()
         observations = []
+        reader = nil
         webView.stopLoading()
         webView.pauseAllMediaPlayback(completionHandler: nil)
         webView.navigationDelegate = nil
@@ -138,9 +152,12 @@ final class BrowserTab: NSObject, Identifiable {
 
     func load(_ url: URL) {
         pendingURL = nil
+        // A jump within the current document loads nothing new.
+        let jump = url.fragment != nil && verdict == .allow && error == nil
+            && committedURL?.withoutFragment == url.withoutFragment
         clearBlock()
         self.url = url
-        resetPageState()
+        if !jump { resetPageState() }
         updateHistoryState()
         if AppModel.isDemo && url == Demo.sampleURL {
             webView.loadHTMLString(Demo.sampleHTML, baseURL: url)
@@ -159,7 +176,7 @@ final class BrowserTab: NSObject, Identifiable {
             load(pending)
         } else if AppModel.isDemo && url == Demo.sampleURL {
             load(Demo.sampleURL)
-        } else {
+        } else if url != nil {
             webView.reload()
         }
         endRefreshing()
@@ -170,24 +187,45 @@ final class BrowserTab: NSObject, Identifiable {
         endRefreshing()
     }
 
+    /// Goes back, stepping over pages that are blocked now.
     func goBack() {
-        if error != nil || blockSource == .stopped {
+        if error != nil || blockSource == .stopped,
+           let held = webView.url, held != error?.url, context.features.verdict(for: held) == .allow {
             returnToWebView()
-        } else if webView.canGoBack {
-            clearBlock()
-            webView.goBack()
         } else {
-            clearBlock()
-            url = nil
-            title = ""
+            goToAllowed(in: webView.backForwardList.backList)
         }
         updateHistoryState()
     }
 
     func goForward() {
         guard webView.canGoForward else { return }
-        clearBlock()
+        if blockSource != .showing { clearBlock() }
+        error = nil
         webView.goForward()
+    }
+
+    /// Goes to the newest entry that isn't blocked, or else to the start page.
+    private func goToAllowed(in items: [WKBackForwardListItem]) {
+        guard let item = items.last(where: { context.features.verdict(for: $0.url) == .allow }) else {
+            showStartPage()
+            return
+        }
+        // While the web view is on a blocked page, stay covered until the older one arrives.
+        if blockSource != .showing { clearBlock() }
+        error = nil
+        webView.go(to: item)
+    }
+
+    private func showStartPage() {
+        resetPageState()
+        verdict = .allow
+        blockSource = .stopped
+        url = nil
+        title = ""
+        webView.stopLoading()
+        updateHistoryState()
+        context.onSessionChange()
     }
 
     /// Leaves an error or block screen for the page the web view still holds.
@@ -195,7 +233,9 @@ final class BrowserTab: NSObject, Identifiable {
         clearBlock()
         error = nil
         url = webView.url
+        committedURL = webView.url
         title = webView.title ?? ""
+        pageDidSettle()
     }
 
     private func clearBlock() {
@@ -205,31 +245,89 @@ final class BrowserTab: NSObject, Identifiable {
 
     private func resetPageState() {
         pageTask?.cancel()
+        pageTask = nil
+        isSettled = false
         error = nil
         article = nil
+        reader = nil
         isReading = false
         isPicking = false
         missingHighlights = []
     }
 
+    /// The reader view for this page, made once per page.
+    func readerView(for article: Article) -> WKWebView {
+        if let reader { return reader.webView }
+        let host = ReaderHost(article: article, baseURL: url) { [weak self] target in
+            self?.isReading = false
+            self?.load(target)
+        }
+        reader = host
+        return host.webView
+    }
+
+    /// Activates a restored tab and waits until its page has loaded and settled.
+    func waitUntilReady(timeout: Duration) async -> Bool {
+        activate()
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: timeout)
+        while true {
+            if verdict != .allow || error != nil || url == nil { return false }
+            if isSettled && !webView.isLoading && pendingURL == nil { return true }
+            if clock.now >= deadline || Task.isCancelled { return false }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+    }
+
     // MARK: Observation
 
+    /// WebKit also reports addresses that are only loading. A page could use that to show
+    /// another site's address over its own content, so only the committed origin is accepted here.
     private func urlDidChange() {
         // A stopped or failed load makes WebKit fall back to the previous address; keep showing ours.
         if blockSource == .stopped || error != nil { return }
-        guard let current = webView.url, current != url else { return }
-        let previous = url.flatMap { PageKey($0) }
+        guard let current = webView.url, current != url,
+              let committed = committedURL, current.sharesOrigin(with: committed) else { return }
+        let previous = url
         url = current
-        clearBlock()
         context.onSessionChange()
-        // Same-document navigation to a different page (a jump to a fragment is not one).
-        if !webView.isLoading && previous != PageKey(current) {
-            resetPageState()
-            if !enforceVerdict(current) {
-                pageDidSettle(delay: 1.0)
-            }
+        if !webView.isLoading {
+            committedURL = current
+            if current != replacing?.page { replacing = nil }
+            sameDocumentChange(from: previous, to: current)
         }
         updateHistoryState()
+    }
+
+    private func sameDocumentChange(from previous: URL?, to current: URL) {
+        // A jump to a fragment is not another page.
+        if previous.flatMap({ PageKey($0) }) == PageKey(current) { return }
+        clearBlock()
+        resetPageState()
+        let wentBack = previous != nil && webView.backForwardList.forwardList.first?.url == previous
+        let result = context.features.verdict(for: current)
+        if wentBack && result != .allow {
+            block(result, url: current, source: .showing)
+            goToAllowed(in: webView.backForwardList.backList)
+        } else if !enforceVerdict(current) {
+            pageDidSettle()
+        }
+    }
+
+    /// Once loading has ended, the web view's address is the document on screen.
+    private func syncAddress() {
+        guard blockSource != .stopped, error == nil, pendingURL == nil, !webView.isLoading,
+              let current = webView.url else { return }
+        if current != url {
+            url = current
+            title = webView.title ?? ""
+            context.onSessionChange()
+        }
+        committedURL = current
+        updateHistoryState()
+        if !isSettled && pageTask == nil && verdict == .allow {
+            pageDidSettle()
+        }
     }
 
     private func titleDidChange() {
@@ -243,13 +341,24 @@ final class BrowserTab: NSObject, Identifiable {
 
     private func loadingDidChange() {
         isLoading = webView.isLoading
-        if !webView.isLoading { endRefreshing() }
+        if !webView.isLoading {
+            endRefreshing()
+            syncAddress()
+        }
     }
 
     private func updateHistoryState() {
         let covered = verdict != .allow || error != nil
-        canGoBack = webView.canGoBack || covered
-        canGoForward = webView.canGoForward
+        canGoBack = url != nil && (webView.canGoBack || covered)
+        canGoForward = url != nil && webView.canGoForward
+    }
+
+    /// Nothing plays behind the start page or a block screen.
+    private func updateMediaSuspension() {
+        let suspended = url == nil || verdict != .allow
+        guard suspended != mediaSuspended else { return }
+        mediaSuspended = suspended
+        webView.setAllMediaPlaybackSuspended(suspended, completionHandler: nil)
     }
 
     private func endRefreshing() {
@@ -265,8 +374,13 @@ final class BrowserTab: NSObject, Identifiable {
         let result = context.features.verdict(for: target)
         if result == .allow { return false }
         let showing = webView.url == target
+        // The address change and the script both report one navigation; replace the page once.
+        if showing, let replacing, replacing.page == target, Date().timeIntervalSince(replacing.since) < 2 {
+            return true
+        }
         if let redirect = allowedRedirect(result) {
             if showing {
+                replacing = (page: target, since: Date())
                 fire("location.replace(target)", ["target": redirect.absoluteString])
             } else {
                 load(redirect)
@@ -277,9 +391,13 @@ final class BrowserTab: NSObject, Identifiable {
         return true
     }
 
+    /// The redirect to follow. Each target is used once in a short while, so a site that
+    /// sends the person straight back ends on the block screen instead of looping.
     private func allowedRedirect(_ result: PageVerdict) -> URL? {
         guard case let .featureBlocked(_, _, redirect) = result, let redirect,
               context.features.verdict(for: redirect) == .allow else { return nil }
+        if let last = redirects[redirect], Date().timeIntervalSince(last) < 5 { return nil }
+        redirects[redirect] = Date()
         return redirect
     }
 
@@ -289,7 +407,6 @@ final class BrowserTab: NSObject, Identifiable {
         blockSource = source
         url = blocked
         title = ""
-        webView.pauseAllMediaPlayback(completionHandler: nil)
         endRefreshing()
         updateHistoryState()
         context.onSessionChange()
@@ -316,7 +433,7 @@ final class BrowserTab: NSObject, Identifiable {
 
     func applyFeatureRules() {
         let target = webView.url ?? url
-        let config = context.features.config(for: target)
+        let config = ruleConfig(for: target)
         PageScripts.install(on: webView.configuration.userContentController, config: config)
         if pendingURL != nil { return }
         if verdict != .allow {
@@ -329,17 +446,30 @@ final class BrowserTab: NSObject, Identifiable {
         updateContentRules(reloadIfChanged: true)
     }
 
+    private func isPaid(_ target: URL?) -> Bool {
+        guard let key = target.flatMap({ PageKey($0) }) else { return false }
+        return paidPages.contains(key)
+    }
+
+    private func ruleConfig(for target: URL?) -> RuleConfig {
+        context.features.config(for: target, isPaid: isPaid(target), isPrivate: isPrivate)
+    }
+
+    private func scriptObject(_ config: RuleConfig) -> Any? {
+        guard let data = config.json.data(using: .utf8) else { return nil }
+        return try? JSONSerialization.jsonObject(with: data)
+    }
+
     private func setLiveRules(_ config: RuleConfig) {
-        guard let data = config.json.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data) else { return }
+        guard let object = scriptObject(config) else { return }
         fire("Foldmark.rules.set(config)", ["config": object])
     }
 
     /// Attaches the ad-block list, or removes it while the site is paused.
     func updateContentRules(reloadIfChanged: Bool, for target: URL? = nil) {
-        let host = SiteHost.of(target ?? webView.url ?? url)
+        let host = (target ?? webView.url ?? url).flatMap { HostName.webHost(of: $0) }
         let paused = host.map { value in
-            context.features.pausedHosts.contains { SiteHost.matches(value, $0) }
+            context.features.pausedHosts.contains { HostName.matches(value, domain: $0) }
         } ?? false
         let wanted: WKContentRuleList? = paused ? nil : context.blocker.list
         guard wanted !== attachedRules else { return }
@@ -367,10 +497,31 @@ final class BrowserTab: NSObject, Identifiable {
     }
 
     func extractArticle() async -> Article? {
-        let source = url
-        guard verdict == .allow, error == nil else { return nil }
-        let value = await run("return Foldmark.page.extract()")
-        guard source == url, let found = PageScripts.decode(Article.self, from: value) else { return nil }
+        guard verdict == .allow, error == nil, let current = url, let key = PageKey(current) else { return nil }
+        // The person's own hide rules could hide a paywall from the check, so they come off while
+        // the page is read and go back only if it isn't paid. One script call, so nothing flashes.
+        let bare = context.features.config(for: current, isPaid: true, isPrivate: isPrivate)
+        let full = context.features.config(for: current, isPrivate: isPrivate)
+        let value: Any?
+        if bare != full, let bareObject = scriptObject(bare), let fullObject = scriptObject(full) {
+            value = await run("""
+                Foldmark.rules.set(bare);
+                const article = Foldmark.page.extract();
+                if (article.access !== "paid") Foldmark.rules.set(full);
+                return article;
+                """, ["bare": bareObject, "full": fullObject])
+        } else {
+            value = await run("return Foldmark.page.extract()")
+        }
+        guard let found = PageScripts.decode(Article.self, from: value),
+              url.flatMap({ PageKey($0) }) == key,
+              URL(string: found.url).flatMap({ PageKey($0) }) == key else { return nil }
+        if found.access == .paid {
+            paidPages.insert(key)
+        } else {
+            paidPages.remove(key)
+        }
+        PageScripts.install(on: webView.configuration.userContentController, config: ruleConfig(for: current))
         article = found
         return found
     }
@@ -391,11 +542,20 @@ final class BrowserTab: NSObject, Identifiable {
         fire("Foldmark.highlights.scrollTo(id)", ["id": id.uuidString])
     }
 
+    /// Not offered on paid articles.
     func startPicking() {
-        guard verdict == .allow, error == nil, url != nil else { return }
+        guard verdict == .allow, error == nil, url != nil, !isPaid(url) else { return }
         isReading = false
         isPicking = true
-        fire("Foldmark.picker.start()")
+        Task {
+            if article == nil { _ = await extractArticle() }
+            guard isPicking else { return }
+            if isPaid(url) {
+                isPicking = false
+            } else {
+                fire("Foldmark.picker.start()")
+            }
+        }
     }
 
     func stopPicking() {
@@ -418,14 +578,16 @@ final class BrowserTab: NSObject, Identifiable {
         }
     }
 
-    /// Reads the article and draws highlights once the page has had a moment to build itself.
-    private func pageDidSettle(delay: Double) {
+    /// Waits for the page to stop changing, then reads the article and draws highlights.
+    private func pageDidSettle() {
         pageTask?.cancel()
         pageTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            await self?.waitForQuiet()
             if Task.isCancelled { return }
             self?.refreshHighlights()
             _ = await self?.extractArticle()
+            if Task.isCancelled { return }
+            self?.isSettled = true
             self?.recordVisit()
             try? await Task.sleep(nanoseconds: 2_000_000_000)
             if Task.isCancelled { return }
@@ -433,8 +595,26 @@ final class BrowserTab: NSObject, Identifiable {
         }
     }
 
+    /// One second without DOM changes, or six seconds on a page that never rests.
+    private func waitForQuiet() async {
+        let value = await run("""
+            return await new Promise((resolve) => {
+              let timer;
+              const done = () => { observer.disconnect(); clearTimeout(timer); clearTimeout(cap); resolve(true); };
+              const observer = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(done, 1000); });
+              observer.observe(document.documentElement, { subtree: true, childList: true, characterData: true });
+              timer = setTimeout(done, 1000);
+              const cap = setTimeout(done, 6000);
+            });
+            """)
+        if value == nil {
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+        }
+    }
+
     private func recordVisit() {
-        guard !isPrivate, verdict == .allow, error == nil, let current = url, SiteHost.of(current) != nil else { return }
+        guard !isPrivate, verdict == .allow, error == nil, let current = url,
+              HostName.webHost(of: current) != nil else { return }
         context.library.recordVisit(url: current, title: title.isEmpty ? (current.host ?? "") : title)
     }
 
@@ -456,8 +636,13 @@ final class BrowserTab: NSObject, Identifiable {
             context.onHighlightTapped(noteID)
         case "elementPicked":
             guard isPicking, let selector = body["selector"] as? String, let label = body["label"] as? String,
-                  !selector.isEmpty, selector.count < 1000, let host = SiteHost.of(webView.url) else { return }
-            context.features.addRule(selector: selector, label: String(label.prefix(100)), host: host)
+                  !selector.isEmpty, selector.count < 1000, !isPaid(webView.url),
+                  let host = webView.url?.shownHost else { return }
+            if isPrivate {
+                context.features.addTemporaryRule(selector: selector, label: String(label.prefix(100)), host: host)
+            } else {
+                context.features.addRule(selector: selector, label: String(label.prefix(100)), host: host)
+            }
             stopPicking()
         case "pickerCancelled":
             isPicking = false
@@ -475,11 +660,10 @@ extension BrowserTab: WKNavigationDelegate {
         guard let target = navigationAction.request.url else { return .cancel }
         let scheme = target.scheme?.lowercased() ?? ""
         let isMain = navigationAction.targetFrame?.isMainFrame ?? false
-        let tapped = navigationAction.navigationType == .linkActivated
 
         if scheme == "file" || scheme == "javascript" { return .cancel }
         if !["http", "https", "about", "data", "blob"].contains(scheme) {
-            openExternally(target, userTapped: tapped && isMain)
+            openExternally(target, from: navigationAction.sourceFrame)
             return .cancel
         }
         if scheme == "data" && isMain && !URLPolicy.allowsDataURL(target) { return .cancel }
@@ -488,6 +672,7 @@ extension BrowserTab: WKNavigationDelegate {
 
         let result = context.features.verdict(for: target)
         if result != .allow {
+            if navigationAction.navigationType == .backForward && skipBack(past: target) { return .cancel }
             if let redirect = allowedRedirect(result) {
                 Task { [weak self] in self?.load(redirect) }
             } else {
@@ -495,12 +680,28 @@ extension BrowserTab: WKNavigationDelegate {
             }
             return .cancel
         }
-        if verdict != .allow { clearBlock() }
+        // A block screen stays up until the next page commits.
+        if blockSource == .stopped { clearBlock() }
         error = nil
-        PageScripts.install(on: webView.configuration.userContentController,
-                            config: context.features.config(for: target))
+        PageScripts.install(on: webView.configuration.userContentController, config: ruleConfig(for: target))
         updateContentRules(reloadIfChanged: false, for: target)
         return .allow
+    }
+
+    /// A back swipe onto a blocked entry carries on to the one before it.
+    private func skipBack(past target: URL) -> Bool {
+        let list = webView.backForwardList
+        var earlier = list.backList
+        if let index = earlier.lastIndex(where: { $0.url == target }) {
+            earlier = Array(earlier[..<index])
+        } else if list.currentItem?.url != target {
+            return false
+        }
+        Task { [weak self] in
+            self?.goToAllowed(in: earlier)
+            self?.updateHistoryState()
+        }
+        return true
     }
 
     func webView(_ webView: WKWebView,
@@ -524,8 +725,8 @@ extension BrowserTab: WKNavigationDelegate {
     }
 
     private func downloadStarted() {
-        url = webView.url
         endRefreshing()
+        syncAddress()
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
@@ -537,30 +738,36 @@ extension BrowserTab: WKNavigationDelegate {
         guard let current = webView.url else { return }
         clearBlock()
         error = nil
+        replacing = nil
+        committedURL = current
         url = current
         title = webView.title ?? ""
         updateHistoryState()
         context.onSessionChange()
         if !enforceVerdict(current) {
-            setLiveRules(context.features.config(for: current))
+            setLiveRules(ruleConfig(for: current))
         }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         endRefreshing()
-        if verdict == .allow { pageDidSettle(delay: 0.4) }
+        if verdict == .allow { pageDidSettle() }
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
         endRefreshing()
+        syncAddress()
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
                  withError error: Error) {
         endRefreshing()
         let failure = error as NSError
-        if failure.domain == NSURLErrorDomain && failure.code == NSURLErrorCancelled { return }
-        if failure.domain == "WebKitErrorDomain" && failure.code == 102 { return }
+        let cancelled = failure.domain == NSURLErrorDomain && failure.code == NSURLErrorCancelled
+        if cancelled || (failure.domain == "WebKitErrorDomain" && failure.code == 102) {
+            syncAddress()
+            return
+        }
         if verdict != .allow { return }
         let failed = (failure.userInfo[NSURLErrorFailingURLErrorKey] as? URL) ?? url
         self.error = PageError(message: failure.localizedDescription, url: failed)

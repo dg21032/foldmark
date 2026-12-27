@@ -20,4 +20,15 @@ public struct TabSession: Codable, Sendable {
         self.tabs = tabs
         self.selected = selected
     }
+
+    private enum CodingKeys: String, CodingKey {
+        case tabs, selected
+    }
+
+    /// One damaged tab does not lose the others.
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        tabs = try values.decode(LossyList<SavedTab>.self, forKey: .tabs).items
+        selected = try? values.decode(UUID.self, forKey: .selected)
+    }
 }

@@ -47,13 +47,20 @@ struct BiasReport: Hashable, Sendable {
     var sourcing: String
     var missingPerspectives: [String]
     var limits: String
+    /// The model offered quotes but none could be found in the page.
+    var unconfirmed: Bool = false
 
     static let noExamples = "No loaded wording was found."
+    static let unconfirmedExamples = "The examples couldn't be confirmed against the page, so they were left out."
+
+    var emptyNote: String {
+        unconfirmed ? BiasReport.unconfirmedExamples : BiasReport.noExamples
+    }
 
     var plainText: String {
         var lines = ["Kind of piece: " + kind, "Main claim: " + mainClaim]
         if examples.isEmpty {
-            lines.append(BiasReport.noExamples)
+            lines.append(emptyNote)
         } else {
             lines.append("Wording to notice:")
             for example in examples {
@@ -75,6 +82,9 @@ enum AssistantError: LocalizedError {
     case noPage
     case unsupportedLanguage
     case badResponse
+    case replaced
+    case stillLoading
+    case tooShort
 
     var errorDescription: String? {
         switch self {
@@ -83,6 +93,9 @@ enum AssistantError: LocalizedError {
         case .noPage: return "The page changed or hasn't finished loading. Try again."
         case .unsupportedLanguage: return "Apple Intelligence doesn't support this language yet."
         case .badResponse: return "That didn't come out right. Try again."
+        case .replaced: return "This was stopped because another request started. Try again."
+        case .stillLoading: return "The page hasn't finished loading."
+        case .tooShort: return "There isn't enough text on this page to work with."
         }
     }
 }

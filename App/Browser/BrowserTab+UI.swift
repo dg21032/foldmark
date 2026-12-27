@@ -7,7 +7,7 @@ extension BrowserTab: WKUIDelegate {
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         let target = navigationAction.request.url
         guard let owner, URLPolicy.allowsPopup(target), throttler.take(.popupWindow) else { return nil }
-        if let target, SiteHost.of(target) != nil, context.features.verdict(for: target) != .allow {
+        if let target, HostName.webHost(of: target) != nil, context.features.verdict(for: target) != .allow {
             // A blocked link opens a tab that shows the block screen instead of a live window.
             owner.newTab(url: target, isPrivate: isPrivate, select: true)
             return nil
@@ -20,16 +20,12 @@ extension BrowserTab: WKUIDelegate {
         owner?.close(id)
     }
 
-    /// Opens another app. Known schemes from a tapped link go straight through; everything else asks.
-    func openExternally(_ target: URL, userTapped: Bool) {
-        let known = ["tel", "mailto", "sms", "facetime", "facetime-audio", "itms-apps"]
+    /// Opens another app, always asking first, and only for the tab being looked at.
+    func openExternally(_ target: URL, from frame: WKFrameInfo) {
+        guard owner?.selectedID == id, webView.window != nil, throttler.take(.externalScheme) else { return }
+        let origin = frame.securityOrigin.host
+        let site = origin.isEmpty ? "This page" : origin
         let scheme = target.scheme?.lowercased() ?? ""
-        if userTapped && known.contains(scheme) {
-            UIApplication.shared.open(target)
-            return
-        }
-        guard webView.window != nil, throttler.take(.externalScheme) else { return }
-        let site = webView.url?.host ?? "This page"
         Task {
             let open = await Dialogs.confirm(title: "Open another app?",
                                              message: "\(site) wants to open a \(scheme) link.",

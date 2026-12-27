@@ -43,8 +43,18 @@ final class Downloads: NSObject, WKDownloadDelegate {
 
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,
                   suggestedFilename: String) async -> URL? {
-        let url = freeURL(for: suggestedFilename)
-        destinations[ObjectIdentifier(download)] = url
+        let key = ObjectIdentifier(download)
+        let source = response.url ?? download.originalRequest?.url
+        let site = source?.shownHost ?? "This page"
+        let name = Downloads.sanitised(suggestedFilename)
+        let agreed = await Dialogs.confirm(title: "Download file?", message: "\(name) from \(site)",
+                                           action: "Download", window: nil)
+        let url = agreed ? freeURL(for: name) : nil
+        if let url {
+            destinations[key] = url
+        } else {
+            active[key] = nil
+        }
         return url
     }
 
@@ -57,8 +67,9 @@ final class Downloads: NSObject, WKDownloadDelegate {
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
         let key = ObjectIdentifier(download)
-        destinations[key] = nil
         active[key] = nil
+        // A declined download also ends here; only report ones that were accepted.
+        guard destinations.removeValue(forKey: key) != nil else { return }
         Task {
             await Dialogs.alert(title: "Download failed", message: error.localizedDescription, window: nil)
         }

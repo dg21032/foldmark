@@ -91,63 +91,10 @@ private struct ReaderPage: View {
                     .foregroundStyle(.secondary)
                     .padding(8)
             }
-            ReaderWebView(html: ReaderDocument.html(for: article), baseURL: tab.url) { url in
-                tab.isReading = false
-                tab.load(url)
-            }
+            WebContainer(webView: tab.readerView(for: article))
         }
         .background(Color(uiColor: .systemBackground))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("readerPage")
-    }
-}
-
-/// A separate web view with JavaScript off.
-private struct ReaderWebView: UIViewRepresentable {
-    let html: String
-    let baseURL: URL?
-    let open: (URL) -> Void
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    func makeUIView(context: Context) -> WKWebView {
-        let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = WKWebsiteDataStore.nonPersistent()
-        configuration.defaultWebpagePreferences.allowsContentJavaScript = false
-        let view = WKWebView(frame: .zero, configuration: configuration)
-        view.navigationDelegate = context.coordinator
-        return view
-    }
-
-    func updateUIView(_ uiView: WKWebView, context: Context) {
-        context.coordinator.open = open
-        context.coordinator.baseURL = baseURL
-        guard context.coordinator.html != html else { return }
-        context.coordinator.html = html
-        uiView.loadHTMLString(html, baseURL: baseURL)
-    }
-
-    @MainActor
-    final class Coordinator: NSObject, WKNavigationDelegate {
-        var html: String?
-        var baseURL: URL?
-        var open: (URL) -> Void = { _ in }
-
-        func webView(_ webView: WKWebView,
-                     decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
-            guard navigationAction.navigationType == .linkActivated,
-                  let url = navigationAction.request.url else {
-                return navigationAction.navigationType == .other ? .allow : .cancel
-            }
-            if url.fragment != nil && withoutFragment(url) == baseURL.map(withoutFragment) { return .allow }
-            if let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
-                open(url)
-            }
-            return .cancel
-        }
-
-        private func withoutFragment(_ url: URL) -> String {
-            String(url.absoluteString.prefix { $0 != "#" })
-        }
     }
 }

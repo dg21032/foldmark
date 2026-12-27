@@ -56,39 +56,103 @@ enum StoreDate {
     }
 }
 
-/// One JSON file written atomically. A file that can't be read is moved aside, never overwritten.
+/// One array element that may fail to decode without taking the others with it.
+private struct Maybe<Element: Decodable>: Decodable {
+    let value: Element?
+
+    init(from decoder: any Decoder) throws {
+        value = try? Element(from: decoder)
+    }
+}
+
+/// An array decoded record by record.
+struct LossyList<Element: Decodable>: Decodable {
+    var items: [Element] = []
+    var dropped: Int = 0
+
+    init(from decoder: any Decoder) throws {
+        var container = try decoder.unkeyedContainer()
+        while !container.isAtEnd {
+            if let value = try container.decode(Maybe<Element>.self).value {
+                items.append(value)
+            } else {
+                dropped += 1
+            }
+        }
+    }
+}
+
+/// A decoded file that may have left some records behind.
+protocol PartialRecords {
+    var dropped: Int { get }
+}
+
+extension LossyList: PartialRecords {}
+
+struct LoadResult<Value> {
+    var value: Value? = nil
+    /// Set when the file must not be written: it could not be read, or could not be preserved.
+    var blocked: String? = nil
+    /// Something the person should know about.
+    var notice: String? = nil
+}
+
+/// One JSON file written atomically. A file that can't be decoded is preserved, never overwritten.
 struct JSONFile: Sendable {
     let url: URL?
 
-    /// `blocked` is set when a damaged file could not be moved aside, so nothing may be written.
-    func load<Value: Decodable>(_ type: Value.Type) -> (value: Value?, blocked: String?) {
+    func load<Value: Decodable>(_ type: Value.Type) -> LoadResult<Value> {
         guard let url = url, FileManager.default.fileExists(atPath: url.path) else {
-            return (nil, nil)
+            return LoadResult()
+        }
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            // A locked or unreadable file is probably fine. Leave it alone.
+            let message: String = "\(url.lastPathComponent) could not be read, so changes are not being saved."
+            return LoadResult(blocked: message, notice: message)
+        }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .custom { (decoder: any Decoder) throws -> Date in
+            let container = try decoder.singleValueContainer()
+            let text: String = try container.decode(String.self)
+            guard let date = StoreDate.date(from: text) else {
+                throw DecodingError.dataCorruptedError(in: container, debugDescription: "Bad date")
+            }
+            return date
         }
         do {
-            let data: Data = try Data(contentsOf: url)
-            let decoder = JSONDecoder()
-            decoder.dateDecodingStrategy = .custom { (decoder: any Decoder) throws -> Date in
-                let container = try decoder.singleValueContainer()
-                let text: String = try container.decode(String.self)
-                guard let date = StoreDate.date(from: text) else {
-                    throw DecodingError.dataCorruptedError(in: container, debugDescription: "Bad date")
-                }
-                return date
+            let value: Value = try decoder.decode(Value.self, from: data)
+            let dropped: Int = (value as? any PartialRecords)?.dropped ?? 0
+            if dropped == 0 {
+                return LoadResult(value: value)
             }
-            return (try decoder.decode(Value.self, from: data), nil)
+            // Keep the original beside the file before the next save drops those records.
+            let copy: URL = damagedURL(for: url)
+            do {
+                try FileManager.default.copyItem(at: url, to: copy)
+            } catch {
+                let message: String = "Some saved items are damaged and could not be backed up, so changes are not being saved."
+                return LoadResult(value: value, blocked: message, notice: message)
+            }
+            return LoadResult(value: value, notice: "\(dropped) damaged items were skipped. The original is in \(copy.lastPathComponent).")
         } catch {
-            let stamp: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
-            let name: String = url.deletingPathExtension().lastPathComponent
-            let target: URL = url.deletingLastPathComponent()
-                .appendingPathComponent("\(name).damaged-\(stamp).json")
+            let target: URL = damagedURL(for: url)
             do {
                 try FileManager.default.moveItem(at: url, to: target)
-                return (nil, nil)
+                return LoadResult(notice: "A damaged file was set aside as \(target.lastPathComponent).")
             } catch {
-                return (nil, "A damaged file could not be moved aside, so changes are not being saved.")
+                let message: String = "A damaged file could not be moved aside, so changes are not being saved."
+                return LoadResult(blocked: message, notice: message)
             }
         }
+    }
+
+    private func damagedURL(for url: URL) -> URL {
+        let stamp: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+        let name: String = url.deletingPathExtension().lastPathComponent
+        return url.deletingLastPathComponent().appendingPathComponent("\(name).damaged-\(stamp).json")
     }
 
     /// Returns a message when saving failed.

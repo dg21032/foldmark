@@ -16,6 +16,13 @@ struct AssistantView: View {
     }
 }
 
+/// Something about to be kept from a private tab.
+private struct PrivateSave: Identifiable {
+    let id = UUID()
+    let message: String
+    let action: () -> Void
+}
+
 private struct AssistantPanel: View {
     let tab: BrowserTab
 
@@ -24,6 +31,7 @@ private struct AssistantPanel: View {
     @State private var hideRequest = ""
     @State private var unchecked: Set<String> = []
     @State private var quoteToSave: String?
+    @State private var privateSave: PrivateSave?
     @State private var status: String?
 
     private var assistant: PageAssistant { app.assistant }
@@ -31,8 +39,29 @@ private struct AssistantPanel: View {
 
     /// Private tabs get their own entries so their results never show up in another tab.
     private var key: String? {
-        guard tab.verdict == .allow, let url = tab.url, let page = PageKey(url) else { return nil }
-        return tab.isPrivate ? tab.id.uuidString + " " + page.value : page.value
+        AssistantPanel.key(for: tab)
+    }
+
+    @MainActor
+    private static func key(for tab: BrowserTab) -> String? {
+        guard tab.verdict == .allow, let url = tab.url, let page = PageAssistant.resultKey(url) else { return nil }
+        return tab.isPrivate ? tab.id.uuidString + " " + page : page
+    }
+
+    /// Reads the page a request was made for, or fails if the tab has moved on.
+    @MainActor
+    private static func read(_ tab: BrowserTab, expecting key: String) async throws -> (url: URL, article: Article) {
+        let article = try await PageAssistant.readPage(tab)
+        guard let url = tab.url, AssistantPanel.key(for: tab) == key else { throw AssistantError.noPage }
+        return (url, article)
+    }
+
+    /// Drops results made from an earlier load of this page.
+    private func dropStale() {
+        guard let key, let page = state.pages[key], let article = tab.article, let now = tab.url,
+              let source = URL(string: article.url), PageAssistant.resultKey(source) == PageAssistant.resultKey(now),
+              page.fingerprint != article.text.hashValue else { return }
+        state.pages[key] = nil
     }
 
     private var results: PageResults? {
@@ -51,6 +80,17 @@ private struct AssistantPanel: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 modeButtons
+                    .confirmationDialog(
+                        "Keep this from a private tab?",
+                        isPresented: Binding(get: { privateSave != nil }, set: { if !$0 { privateSave = nil } }),
+                        titleVisibility: .visible,
+                        presenting: privateSave
+                    ) { save in
+                        Button("Save") { save.action() }
+                        Button("Cancel", role: .cancel) {}
+                    } message: { save in
+                        Text(save.message)
+                    }
                 if case .unavailable(let message) = assistant.availability {
                     Text(message)
                         .foregroundStyle(.secondary)
@@ -79,7 +119,11 @@ private struct AssistantPanel: View {
             state.pageChanged(to: newKey)
             unchecked = []
             quoteToSave = nil
+            privateSave = nil
             status = nil
+        }
+        .onChange(of: tab.article == nil, initial: true) { _, loading in
+            if !loading { dropStale() }
         }
         .confirmationDialog(
             "Highlight this on the page?",
@@ -90,7 +134,7 @@ private struct AssistantPanel: View {
             Button("Save highlight") { highlight(quote) }
             Button("Cancel", role: .cancel) {}
         } message: { quote in
-            Text(quote)
+            Text(tab.isPrivate ? "This is a private tab, but the highlight will be kept.\n\n\(quote)" : quote)
         }
     }
 
@@ -183,15 +227,14 @@ private struct AssistantPanel: View {
         let style = state.style
         status = nil
         state.start(key: key, mode: .summary) { id in
-            let article = try await PageAssistant.readPage(tab)
-            guard let url = tab.url else { throw AssistantError.noPage }
+            let (url, article) = try await AssistantPanel.read(tab, expecting: key)
             var last = ""
             for try await text in assistant.summary(of: article, style: style) {
                 last = text
                 state.update(id, partial: text)
             }
             try Task.checkCancellation()
-            state.save(key: key, url: url, title: article.title, paid: article.access == .paid) {
+            state.save(key: key, tab: tab, url: url, article: article) {
                 $0.summaries[style] = last
             }
         }
@@ -235,19 +278,25 @@ private struct AssistantPanel: View {
         let assistant = self.assistant
         let state = self.state
         let history = results?.exchanges ?? []
+        let typed = $question
         question = ""
         status = nil
         state.start(key: key, mode: .ask, question: asked) { id in
-            let article = try await PageAssistant.readPage(tab)
-            guard let url = tab.url else { throw AssistantError.noPage }
-            var last = ""
-            for try await text in assistant.answer(asked, about: article, history: history) {
-                last = text
-                state.update(id, partial: text)
-            }
-            try Task.checkCancellation()
-            state.save(key: key, url: url, title: article.title, paid: article.access == .paid) {
-                $0.exchanges.append(Exchange(question: asked, answer: last))
+            do {
+                let (url, article) = try await AssistantPanel.read(tab, expecting: key)
+                var last = ""
+                for try await text in assistant.answer(asked, about: article, history: history) {
+                    last = text
+                    state.update(id, partial: text)
+                }
+                try Task.checkCancellation()
+                state.save(key: key, tab: tab, url: url, article: article) {
+                    $0.exchanges.append(Exchange(question: asked, answer: last))
+                }
+            } catch {
+                // Give the question back so it can be sent again.
+                if typed.wrappedValue.isEmpty { typed.wrappedValue = asked }
+                throw error
             }
         }
     }
@@ -267,7 +316,7 @@ private struct AssistantPanel: View {
                 Text("Wording to notice")
                     .font(.headline)
                 if report.examples.isEmpty {
-                    Text(BiasReport.noExamples)
+                    Text(report.emptyNote)
                 }
                 ForEach(report.examples) { example in
                     VStack(alignment: .leading, spacing: 4) {
@@ -317,11 +366,10 @@ private struct AssistantPanel: View {
         let state = self.state
         status = nil
         state.start(key: key, mode: .framing) { _ in
-            let article = try await PageAssistant.readPage(tab)
-            guard let url = tab.url else { throw AssistantError.noPage }
+            let (url, article) = try await AssistantPanel.read(tab, expecting: key)
             let report = try await assistant.biasReport(for: article)
             try Task.checkCancellation()
-            state.save(key: key, url: url, title: article.title, paid: article.access == .paid) {
+            state.save(key: key, tab: tab, url: url, article: article) {
                 $0.framing = report
             }
         }
@@ -391,7 +439,15 @@ private struct AssistantPanel: View {
                             }
                         }
                     }
-                    Button("Hide", systemImage: "eye.slash") { hide(choices, key: key) }
+                    Button("Hide", systemImage: "eye.slash") {
+                        if tab.isPrivate {
+                            privateSave = PrivateSave(message: "The rule is saved and names this site.") {
+                                hide(choices, key: key)
+                            }
+                        } else {
+                            hide(choices, key: key)
+                        }
+                    }
                         .buttonStyle(.borderedProminent)
                         .disabled(choices.allSatisfy { unchecked.contains($0.selector) })
                         .accessibilityIdentifier("cleanUpHide")
@@ -409,14 +465,14 @@ private struct AssistantPanel: View {
         unchecked = []
         status = nil
         state.start(key: key, mode: .cleanUp) { _ in
-            let article = try await PageAssistant.readPage(tab)
-            guard article.access != .paid, let url = tab.url else { throw AssistantError.noPage }
+            let (url, article) = try await AssistantPanel.read(tab, expecting: key)
+            guard article.access != .paid else { throw AssistantError.noPage }
             let outline = await tab.pageOutline()
             try Task.checkCancellation()
             let chosen = try await assistant.blocksToHide(request, in: outline)
             try Task.checkCancellation()
-            guard let now = tab.url, PageKey(now) == PageKey(url) else { throw AssistantError.noPage }
-            state.save(key: key, url: url, title: article.title, paid: false) {
+            guard AssistantPanel.key(for: tab) == key else { throw AssistantError.noPage }
+            state.save(key: key, tab: tab, url: url, article: article) {
                 $0.hideChoices = chosen
             }
         }
@@ -425,7 +481,11 @@ private struct AssistantPanel: View {
     private func hide(_ choices: [PageBlock], key: String) {
         guard key == self.key, let host = tab.url?.host else { return }
         for block in choices where !unchecked.contains(block.selector) {
-            app.features.addRule(selector: block.selector, label: block.label, host: host)
+            if tab.isPrivate {
+                app.features.addTemporaryRule(selector: block.selector, label: block.label, host: host)
+            } else {
+                app.features.addRule(selector: block.selector, label: block.label, host: host)
+            }
         }
         tab.applyFeatureRules()
         state.pages[key]?.hideChoices = nil
@@ -449,6 +509,16 @@ private struct AssistantPanel: View {
 
     private func saveNote(_ text: String) {
         guard let page = results else { return }
+        if tab.isPrivate {
+            privateSave = PrivateSave(message: "The note and this page's address will be kept after the tab closes.") {
+                keep(text, on: page)
+            }
+        } else {
+            keep(text, on: page)
+        }
+    }
+
+    private func keep(_ text: String, on page: PageResults) {
         let note = app.notes.add(text: text, url: page.url, title: page.title, anchor: nil, color: .yellow)
         status = note == nil ? "Couldn't save that note." : "Saved to notes."
     }
