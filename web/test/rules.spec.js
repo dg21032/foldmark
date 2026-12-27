@@ -56,7 +56,8 @@ test("blocked on first load, with redirect", async ({ page, open }) => {
   expect((await messages(page, "pathBlocked"))[0]).toMatchObject({ path: "/", redirectTo: "/following" });
 });
 
-test("works in an isolated world, invisible to the page", async ({ page }) => {
+test("works in an isolated world, invisible to the page", async ({ browserName, page }) => {
+  test.skip(browserName !== "chromium", "Uses the Chrome DevTools protocol");
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Page.enable");
   const contexts = [];
