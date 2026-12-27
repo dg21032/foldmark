@@ -15,6 +15,8 @@ public struct SavedTab: Codable, Hashable, Sendable {
 public struct TabSession: Codable, Sendable {
     public var tabs: [SavedTab]
     public var selected: UUID?
+    /// Tabs that could not be read back. Not saved.
+    public private(set) var dropped: Int = 0
 
     public init(tabs: [SavedTab], selected: UUID?) {
         self.tabs = tabs
@@ -28,7 +30,20 @@ public struct TabSession: Codable, Sendable {
     /// One damaged tab does not lose the others.
     public init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
-        tabs = try values.decode(LossyList<SavedTab>.self, forKey: .tabs).items
+        let list = try values.decode(LossyList<SavedTab>.self, forKey: .tabs)
+        tabs = list.items
+        dropped = list.dropped
         selected = try? values.decode(UUID.self, forKey: .selected)
+    }
+}
+
+extension TabSession: PartialRecords {}
+
+extension TabSession {
+    /// Reads a saved session. A file with damage is preserved beside the original before anything
+    /// is saved over it; `writable` is false when it must be left alone.
+    public static func load(from fileURL: URL) -> (session: TabSession?, writable: Bool, notice: String?) {
+        let loaded: LoadResult<TabSession> = JSONFile(url: fileURL).load(TabSession.self)
+        return (loaded.value, loaded.blocked == nil, loaded.notice)
     }
 }

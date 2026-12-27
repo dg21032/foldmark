@@ -6,13 +6,13 @@ extension BrowserTab: WKUIDelegate {
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         let target = navigationAction.request.url
-        guard let owner, URLPolicy.allowsPopup(target), throttler.take(.popupWindow) else { return nil }
+        guard let owner, !isCovered, URLPolicy.allowsPopup(target), throttler.take(.popupWindow) else { return nil }
         if let target, HostName.webHost(of: target) != nil, context.features.verdict(for: target) != .allow {
             // A blocked link opens a tab that shows the block screen instead of a live window.
             owner.newTab(url: target, isPrivate: isPrivate, select: true)
             return nil
         }
-        return owner.newPopup(configuration: configuration, url: target, isPrivate: isPrivate).webView
+        return owner.newPopup(configuration: configuration, isPrivate: isPrivate).webView
     }
 
     func webViewDidClose(_ webView: WKWebView) {

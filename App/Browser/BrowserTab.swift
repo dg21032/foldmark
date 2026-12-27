@@ -61,7 +61,11 @@ final class BrowserTab: NSObject, Identifiable {
     @ObservationIgnored private var pageTask: Task<Void, Never>?
     /// The address of the document on screen, as opposed to one still loading.
     @ObservationIgnored private var committedURL: URL?
-    @ObservationIgnored private var redirects: [URL: Date] = [:]
+    @ObservationIgnored private var redirects = RedirectLimiter()
+    /// A navigation the app asked for is under way.
+    @ObservationIgnored private var appNavigating = false
+    /// The current navigation has a document on screen.
+    @ObservationIgnored private var hasCommitted = false
     @ObservationIgnored private var replacing: (page: URL, since: Date)?
     @ObservationIgnored private var paidPages: Set<PageKey> = []
     @ObservationIgnored private var mediaSuspended = false
@@ -127,8 +131,10 @@ final class BrowserTab: NSObject, Identifiable {
         self.title = title
     }
 
-    func preparePopup(url: URL?) {
-        self.url = url ?? URL(string: "about:blank")
+    /// A new window shows about:blank until a document commits: the opener may still be filling it,
+    /// so the address it was asked to load proves nothing.
+    func preparePopup() {
+        url = URL(string: "about:blank")
     }
 
     func activate() {
@@ -159,6 +165,7 @@ final class BrowserTab: NSObject, Identifiable {
         self.url = url
         if !jump { resetPageState() }
         updateHistoryState()
+        appNavigating = true
         if AppModel.isDemo && url == Demo.sampleURL {
             webView.loadHTMLString(Demo.sampleHTML, baseURL: url)
         } else {
@@ -177,6 +184,7 @@ final class BrowserTab: NSObject, Identifiable {
         } else if AppModel.isDemo && url == Demo.sampleURL {
             load(Demo.sampleURL)
         } else if url != nil {
+            appNavigating = true
             webView.reload()
         }
         endRefreshing()
@@ -202,6 +210,7 @@ final class BrowserTab: NSObject, Identifiable {
         guard webView.canGoForward else { return }
         if blockSource != .showing { clearBlock() }
         error = nil
+        appNavigating = true
         webView.goForward()
     }
 
@@ -214,6 +223,7 @@ final class BrowserTab: NSObject, Identifiable {
         // While the web view is on a blocked page, stay covered until the older one arrives.
         if blockSource != .showing { clearBlock() }
         error = nil
+        appNavigating = true
         webView.go(to: item)
     }
 
@@ -221,6 +231,7 @@ final class BrowserTab: NSObject, Identifiable {
         resetPageState()
         verdict = .allow
         blockSource = .stopped
+        appNavigating = false
         url = nil
         title = ""
         webView.stopLoading()
@@ -235,6 +246,7 @@ final class BrowserTab: NSObject, Identifiable {
         url = webView.url
         committedURL = webView.url
         title = webView.title ?? ""
+        hasCommitted = true
         pageDidSettle()
     }
 
@@ -247,6 +259,7 @@ final class BrowserTab: NSObject, Identifiable {
         pageTask?.cancel()
         pageTask = nil
         isSettled = false
+        hasCommitted = false
         error = nil
         article = nil
         reader = nil
@@ -255,9 +268,14 @@ final class BrowserTab: NSObject, Identifiable {
         missingHighlights = []
     }
 
-    /// The reader view for this page, made once per page.
+    /// The start page, a block screen or an error is in front of the web view.
+    var isCovered: Bool {
+        blockSource == .stopped || verdict != .allow || error != nil
+    }
+
+    /// The reader view, kept until the article changes.
     func readerView(for article: Article) -> WKWebView {
-        if let reader { return reader.webView }
+        if let reader, reader.shows(article) { return reader.webView }
         let host = ReaderHost(article: article, baseURL: url) { [weak self] target in
             self?.isReading = false
             self?.load(target)
@@ -266,15 +284,17 @@ final class BrowserTab: NSObject, Identifiable {
         return host.webView
     }
 
-    /// Activates a restored tab and waits until its page has loaded and settled.
+    /// Activates a restored tab and waits until its page has settled. At the deadline, a document
+    /// that is on screen counts as ready: hanging images or long polls must not rule it out.
     func waitUntilReady(timeout: Duration) async -> Bool {
         activate()
         let clock = ContinuousClock()
         let deadline = clock.now.advanced(by: timeout)
         while true {
             if verdict != .allow || error != nil || url == nil { return false }
-            if isSettled && !webView.isLoading && pendingURL == nil { return true }
-            if clock.now >= deadline || Task.isCancelled { return false }
+            if isSettled && pendingURL == nil { return true }
+            if Task.isCancelled { return false }
+            if clock.now >= deadline { return hasCommitted && pendingURL == nil }
             try? await Task.sleep(nanoseconds: 100_000_000)
         }
     }
@@ -285,7 +305,8 @@ final class BrowserTab: NSObject, Identifiable {
     /// another site's address over its own content, so only the committed origin is accepted here.
     private func urlDidChange() {
         // A stopped or failed load makes WebKit fall back to the previous address; keep showing ours.
-        if blockSource == .stopped || error != nil { return }
+        // A covered page can't bring itself back with pushState either.
+        if isCovered && !(appNavigating && verdict != .allow) { return }
         guard let current = webView.url, current != url,
               let committed = committedURL, current.sharesOrigin(with: committed) else { return }
         let previous = url
@@ -294,6 +315,8 @@ final class BrowserTab: NSObject, Identifiable {
         if !webView.isLoading {
             committedURL = current
             if current != replacing?.page { replacing = nil }
+            appNavigating = false
+            redirects.committed()
             sameDocumentChange(from: previous, to: current)
         }
         updateHistoryState()
@@ -304,6 +327,7 @@ final class BrowserTab: NSObject, Identifiable {
         if previous.flatMap({ PageKey($0) }) == PageKey(current) { return }
         clearBlock()
         resetPageState()
+        hasCommitted = true
         let wentBack = previous != nil && webView.backForwardList.forwardList.first?.url == previous
         let result = context.features.verdict(for: current)
         if wentBack && result != .allow {
@@ -316,7 +340,7 @@ final class BrowserTab: NSObject, Identifiable {
 
     /// Once loading has ended, the web view's address is the document on screen.
     private func syncAddress() {
-        guard blockSource != .stopped, error == nil, pendingURL == nil, !webView.isLoading,
+        guard !isCovered, pendingURL == nil, !webView.isLoading, !isPopup || committedURL != nil,
               let current = webView.url else { return }
         if current != url {
             url = current
@@ -324,6 +348,7 @@ final class BrowserTab: NSObject, Identifiable {
             context.onSessionChange()
         }
         committedURL = current
+        hasCommitted = true
         updateHistoryState()
         if !isSettled && pageTask == nil && verdict == .allow {
             pageDidSettle()
@@ -378,7 +403,7 @@ final class BrowserTab: NSObject, Identifiable {
         if showing, let replacing, replacing.page == target, Date().timeIntervalSince(replacing.since) < 2 {
             return true
         }
-        if let redirect = allowedRedirect(result) {
+        if let redirect = allowedRedirect(result, from: target) {
             if showing {
                 replacing = (page: target, since: Date())
                 fire("location.replace(target)", ["target": redirect.absoluteString])
@@ -391,13 +416,11 @@ final class BrowserTab: NSObject, Identifiable {
         return true
     }
 
-    /// The redirect to follow. Each target is used once in a short while, so a site that
-    /// sends the person straight back ends on the block screen instead of looping.
-    private func allowedRedirect(_ result: PageVerdict) -> URL? {
+    /// The redirect to follow, or nil when this would be a loop.
+    private func allowedRedirect(_ result: PageVerdict, from source: URL) -> URL? {
         guard case let .featureBlocked(_, _, redirect) = result, let redirect,
-              context.features.verdict(for: redirect) == .allow else { return nil }
-        if let last = redirects[redirect], Date().timeIntervalSince(last) < 5 { return nil }
-        redirects[redirect] = Date()
+              context.features.verdict(for: redirect) == .allow,
+              redirects.allows(from: source, to: redirect, at: Date()) else { return nil }
         return redirect
     }
 
@@ -405,6 +428,7 @@ final class BrowserTab: NSObject, Identifiable {
         resetPageState()
         verdict = result
         blockSource = source
+        appNavigating = false
         url = blocked
         title = ""
         endRefreshing()
@@ -421,6 +445,7 @@ final class BrowserTab: NSObject, Identifiable {
             if source == .stopped {
                 load(current)
             } else {
+                appNavigating = true
                 webView.reload()
                 updateHistoryState()
             }
@@ -595,16 +620,28 @@ final class BrowserTab: NSObject, Identifiable {
         }
     }
 
-    /// One second without DOM changes, or six seconds on a page that never rests.
+    /// The DOM is ready and has been still for one second, or six seconds have passed.
     private func waitForQuiet() async {
         let value = await run("""
             return await new Promise((resolve) => {
-              let timer;
-              const done = () => { observer.disconnect(); clearTimeout(timer); clearTimeout(cap); resolve(true); };
-              const observer = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(done, 1000); });
-              observer.observe(document.documentElement, { subtree: true, childList: true, characterData: true });
-              timer = setTimeout(done, 1000);
+              let timer, observer;
+              const done = () => {
+                if (observer) observer.disconnect();
+                clearTimeout(timer);
+                clearTimeout(cap);
+                resolve(true);
+              };
               const cap = setTimeout(done, 6000);
+              const watch = () => {
+                observer = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(done, 1000); });
+                observer.observe(document, { subtree: true, childList: true, characterData: true });
+                timer = setTimeout(done, 1000);
+              };
+              if (document.readyState === "loading") {
+                document.addEventListener("DOMContentLoaded", watch, { once: true });
+              } else {
+                watch();
+              }
             });
             """)
         if value == nil {
@@ -660,6 +697,8 @@ extension BrowserTab: WKNavigationDelegate {
         guard let target = navigationAction.request.url else { return .cancel }
         let scheme = target.scheme?.lowercased() ?? ""
         let isMain = navigationAction.targetFrame?.isMainFrame ?? false
+        // A page behind the start page or a block screen doesn't get to navigate by itself.
+        if isMain && isCovered && !appNavigating { return .cancel }
 
         if scheme == "file" || scheme == "javascript" { return .cancel }
         if !["http", "https", "about", "data", "blob"].contains(scheme) {
@@ -673,7 +712,7 @@ extension BrowserTab: WKNavigationDelegate {
         let result = context.features.verdict(for: target)
         if result != .allow {
             if navigationAction.navigationType == .backForward && skipBack(past: target) { return .cancel }
-            if let redirect = allowedRedirect(result) {
+            if let redirect = allowedRedirect(result, from: target) {
                 Task { [weak self] in self?.load(redirect) }
             } else {
                 block(result, url: target, source: .stopped)
@@ -739,6 +778,9 @@ extension BrowserTab: WKNavigationDelegate {
         clearBlock()
         error = nil
         replacing = nil
+        appNavigating = false
+        hasCommitted = true
+        redirects.committed()
         committedURL = current
         url = current
         title = webView.title ?? ""
@@ -746,6 +788,8 @@ extension BrowserTab: WKNavigationDelegate {
         context.onSessionChange()
         if !enforceVerdict(current) {
             setLiveRules(ruleConfig(for: current))
+            // Don't wait for every image: the DOM going quiet is enough.
+            pageDidSettle()
         }
     }
 
@@ -755,6 +799,7 @@ extension BrowserTab: WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        appNavigating = false
         endRefreshing()
         syncAddress()
     }
@@ -768,6 +813,7 @@ extension BrowserTab: WKNavigationDelegate {
             syncAddress()
             return
         }
+        appNavigating = false
         if verdict != .allow { return }
         let failed = (failure.userInfo[NSURLErrorFailingURLErrorKey] as? URL) ?? url
         self.error = PageError(message: failure.localizedDescription, url: failed)
@@ -787,6 +833,7 @@ extension BrowserTab: WKNavigationDelegate {
             if let current = url, AppModel.isDemo && current == Demo.sampleURL {
                 load(current)
             } else {
+                appNavigating = true
                 webView.reload()
             }
         }

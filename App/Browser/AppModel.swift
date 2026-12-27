@@ -66,6 +66,7 @@ final class AppModel {
 
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private let sessionURL: URL?
+    private let sessionNotice: String?
 
     private init() {
         let demo = AppModel.isDemo
@@ -77,24 +78,19 @@ final class AppModel {
         let context = BrowserContext(notes: notes, features: features, library: library)
 
         var session: TabSession?
-        if let file = sessionURL, FileManager.default.fileExists(atPath: file.path) {
-            if let data = try? Data(contentsOf: file) {
-                session = try? JSONDecoder().decode(TabSession.self, from: data)
-                if session == nil {
-                    // Keep the damaged file rather than saving over it.
-                    let aside = file.appendingPathExtension("damaged-\(Int(Date().timeIntervalSince1970))")
-                    try? FileManager.default.moveItem(at: file, to: aside)
-                }
-            } else {
-                // Unreadable for now: leave it alone.
-                sessionURL = nil
-            }
+        var sessionNotice: String?
+        if let file = sessionURL {
+            let loaded = TabSession.load(from: file)
+            session = loaded.session
+            sessionNotice = loaded.notice
+            if !loaded.writable { sessionURL = nil }
         }
 
         self.notes = notes
         self.features = features
         self.library = library
         self.sessionURL = sessionURL
+        self.sessionNotice = sessionNotice
         self.tabs = TabStore(context: context, session: session)
         self.assistant = PageAssistant()
         let stored = demo ? nil : UserDefaults.standard.string(forKey: "searchEngine")
@@ -172,7 +168,7 @@ final class AppModel {
     /// Anything the person should know about saving and loading.
     var storeNotices: [String] {
         let all = [notes.loadNotice, notes.saveError, features.loadNotice, features.saveError,
-                   library.loadNotice, library.saveError]
+                   library.loadNotice, library.saveError, sessionNotice]
         var seen: [String] = []
         for case let message? in all where !seen.contains(message) {
             seen.append(message)

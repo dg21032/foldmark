@@ -81,7 +81,7 @@ jobs:
       - name: Save screenshots to their own branch
         if: always() && github.event_name != 'pull_request'
         run: |
-          mkdir -p shots; cp /tmp/foldmark-shots/*.png shots/ || true
+          mkdir -p shots /tmp/foldmark-shots; cp /tmp/foldmark-shots/*.png shots/ || true
           sips -Z 1400 shots/*.png > /dev/null
           git config user.name github-actions
           git config user.email github-actions@users.noreply.github.com
@@ -104,7 +104,7 @@ jobs:
       - name: Side by side layout, on a large iPhone in landscape
         run: |
           set -o pipefail
-          id=$(xcrun simctl list devices available | grep -m1 'Pro Max' | grep -oE '[0-9A-F-]{36}')
+          id=$(xcrun simctl list devices 'iOS 27.2' available | grep -m1 'Pro Max' | grep -oE '[0-9A-F-]{36}')
           xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b
           xcodebuild test-without-building -project Foldmark.xcodeproj -scheme Foldmark -derivedDataPath build \
             -destination "id=$id" -only-testing:FoldmarkUITests/FoldmarkUITests/testWideLayoutShowsPageAndPanelTogether \
@@ -112,7 +112,7 @@ jobs:
       - name: Save screenshots to their own branch
         if: always() && github.event_name != 'pull_request'
         run: |
-          mkdir -p shots; cp /tmp/foldmark-shots/*.png shots/ || true
+          mkdir -p shots /tmp/foldmark-shots; cp /tmp/foldmark-shots/*.png shots/ || true
           sips -Z 1400 shots/*.png > /dev/null
           git config user.name github-actions
           git config user.email github-actions@users.noreply.github.com

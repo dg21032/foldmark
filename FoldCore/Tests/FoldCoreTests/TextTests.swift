@@ -75,6 +75,17 @@ struct ModelTests {
         #expect(copy.selected == tab.id)
     }
 
+    @Test func damagedSessionIsKeptAside() throws {
+        let file = temporaryFile()
+        try write(#"{"tabs":[{"id":1},{"id":"6F1B9C3E-2E55-4C9B-9B1E-1C2D3E4F5A6B","url":"https://a.example","title":"A"}]}"#, to: file)
+        let loaded = TabSession.load(from: file)
+        #expect(loaded.session?.tabs.map { $0.title } == ["A"])
+        #expect(loaded.session?.dropped == 1)
+        #expect(loaded.writable)
+        #expect(loaded.notice != nil)
+        #expect(try siblings(of: file).contains { $0.hasPrefix("store.damaged-") })
+    }
+
     @Test func readerDocumentEscapesAndSetsPolicy() {
         let article = Article(url: "https://a.example", title: "<script>x</script>", byline: "A & B",
                               lang: "en\" onload=\"x", text: "t", html: "<p>Body</p>")

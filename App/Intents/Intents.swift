@@ -7,8 +7,45 @@ struct SiriError: Error, CustomLocalizedStringResourceConvertible {
     var localizedStringResource: LocalizedStringResource { "\(message)" }
 }
 
+/// Resumes a continuation once, whichever of the work and the deadline gets there first.
+@MainActor
+private final class FirstResult<Value: Sendable> {
+    private var continuation: CheckedContinuation<Value, Error>?
+
+    init(_ continuation: CheckedContinuation<Value, Error>) {
+        self.continuation = continuation
+    }
+
+    func finish(_ result: Result<Value, Error>) {
+        continuation?.resume(with: result)
+        continuation = nil
+    }
+}
+
 @MainActor
 private enum SiriPage {
+    /// One limit for the whole intent, page and model together. Siri gives up soon after.
+    static func withDeadline<Value: Sendable>(
+        _ work: @escaping @MainActor () async throws -> Value
+    ) async throws -> Value {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Value, Error>) in
+            let first = FirstResult(continuation)
+            let task = Task { @MainActor in
+                do {
+                    first.finish(.success(try await work()))
+                } catch {
+                    first.finish(.failure(error))
+                }
+            }
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 25_000_000_000)
+                // Answer first: the model may be slow to notice it was cancelled.
+                first.finish(.failure(SiriError(message: "That took too long. Try it in Foldmark.")))
+                task.cancel()
+            }
+        }
+    }
+
     /// The given page, or the selected tab. Never a private or blocked one.
     static func tab(_ page: WebPageEntity?) throws -> BrowserTab {
         let tabs = AppModel.shared.tabs
@@ -78,8 +115,12 @@ struct SummarizePageIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
-        let article = try await SiriPage.article(page)
-        let text = try await SiriPage.collect(AppModel.shared.assistant.summary(of: article, style: .brief))
+        let target = page
+        let (article, text) = try await SiriPage.withDeadline { () -> (Article, String) in
+            let article = try await SiriPage.article(target)
+            let stream = AppModel.shared.assistant.summary(of: article, style: .brief, bounded: true)
+            return (article, try await SiriPage.collect(stream))
+        }
         return .result(value: text + SiriPage.paidNote(article),
                        dialog: IntentDialog(stringLiteral: SiriPage.short(text)))
     }
@@ -98,8 +139,13 @@ struct AskPageIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
-        let article = try await SiriPage.article(page)
-        let text = try await SiriPage.collect(AppModel.shared.assistant.answer(question, about: article, history: []))
+        let target = page
+        let asked = question
+        let (article, text) = try await SiriPage.withDeadline { () -> (Article, String) in
+            let article = try await SiriPage.article(target)
+            let stream = AppModel.shared.assistant.answer(asked, about: article, history: [])
+            return (article, try await SiriPage.collect(stream))
+        }
         return .result(value: text + SiriPage.paidNote(article),
                        dialog: IntentDialog(stringLiteral: SiriPage.short(text)))
     }
@@ -115,14 +161,17 @@ struct CheckFramingIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
-        let article = try await SiriPage.article(page)
-        let report: BiasReport
-        do {
-            report = try await AppModel.shared.assistant.biasReport(for: article)
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            throw SiriError(message: PageAssistant.message(for: error))
+        let target = page
+        let (article, report) = try await SiriPage.withDeadline { () -> (Article, BiasReport) in
+            let article = try await SiriPage.article(target)
+            do {
+                let report = try await AppModel.shared.assistant.biasReport(for: article, bounded: true)
+                return (article, report)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                throw SiriError(message: PageAssistant.message(for: error))
+            }
         }
         let count = report.examples.count
         let spoken = count == 0

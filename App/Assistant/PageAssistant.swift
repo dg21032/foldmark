@@ -58,14 +58,16 @@ final class PageAssistant {
     // MARK: - Requests
 
     /// Yields the full text so far.
-    func summary(of article: Article, style: SummaryStyle) -> AsyncThrowingStream<String, Error> {
+    /// `bounded` is for callers on a deadline: one model pass over the best-fitting parts.
+    func summary(of article: Article, style: SummaryStyle,
+                 bounded: Bool = false) -> AsyncThrowingStream<String, Error> {
         stream { id, continuation in
             if self.demo {
                 try await self.demoStream("Sample summary (demo mode, no model ran).\n• This stands in for the first point.\n• This stands in for the second point.\n• This stands in for the third point.", to: continuation)
                 return
             }
             try self.checkReady()
-            try await self.summarize(article, style: style, id: id, to: continuation)
+            try await self.summarize(article, style: style, bounded: bounded, id: id, to: continuation)
         }
     }
 
@@ -81,11 +83,11 @@ final class PageAssistant {
         }
     }
 
-    func biasReport(for article: Article) async throws -> BiasReport {
+    func biasReport(for article: Article, bounded: Bool = false) async throws -> BiasReport {
         try await exclusive { id in
             if self.demo { return PageAssistant.demoReport(for: article) }
             try self.checkReady()
-            return try await self.framing(of: article, id: id)
+            return try await self.framing(of: article, bounded: bounded, id: id)
         }
     }
 
@@ -170,7 +172,7 @@ final class PageAssistant {
     // MARK: - Summary
 
     private func summarize(
-        _ article: Article, style: SummaryStyle, id: Int,
+        _ article: Article, style: SummaryStyle, bounded: Bool, id: Int,
         to continuation: AsyncThrowingStream<String, Error>.Continuation
     ) async throws {
         let text = article.text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -199,10 +201,10 @@ final class PageAssistant {
         for attempt in 0...2 {
             let limit = max(400, base >> attempt)
             do {
-                var material = text
-                var cut = false
+                var material = bounded ? PageAssistant.relevantText(text, question: article.title, limit: limit) : text
+                var cut = bounded && material != text
                 var rounds = 0
-                var parts = TextChunker.chunks(material, maxCharacters: limit)
+                var parts = bounded ? [material] : TextChunker.chunks(material, maxCharacters: limit)
                 while parts.count > 1 && rounds < 3 {
                     if parts.count > 12 {
                         parts = Array(parts.prefix(12))
@@ -352,7 +354,7 @@ final class PageAssistant {
 
     // MARK: - Framing
 
-    private func framing(of article: Article, id: Int) async throws -> BiasReport {
+    private func framing(of article: Article, bounded: Bool, id: Int) async throws -> BiasReport {
         let text = article.text.trimmingCharacters(in: .whitespacesAndNewlines)
         if !PageAssistant.hasEnoughText(text) { throw AssistantError.tooShort }
         let instructions = """
@@ -369,7 +371,7 @@ final class PageAssistant {
             let limit = max(400, base >> attempt)
             do {
                 let all = TextChunker.chunks(text, maxCharacters: limit)
-                let parts = Array(all.prefix(4))
+                let parts = Array(all.prefix(bounded ? 1 : 4))
                 var drafts: [FramingDraft] = []
                 for (index, part) in parts.enumerated() {
                     try Task.checkCancellation()
@@ -383,7 +385,7 @@ final class PageAssistant {
                 let quotes = drafts.flatMap { $0.examples.map { $0.quote } }
                 let found = await PageAssistant.confirm(quotes, in: text)
                 try Task.checkCancellation()
-                return try PageAssistant.verified(drafts, found: found, partCount: all.count)
+                return try PageAssistant.verified(drafts, found: found, partCount: all.count, readCount: parts.count)
             } catch {
                 if attempt < 2 && PageAssistant.isTooLong(error) { continue }
                 throw error
@@ -404,7 +406,8 @@ final class PageAssistant {
         }.value
     }
 
-    private static func verified(_ drafts: [FramingDraft], found: [String: String], partCount: Int) throws -> BiasReport {
+    private static func verified(_ drafts: [FramingDraft], found: [String: String], partCount: Int,
+                                 readCount: Int) throws -> BiasReport {
         guard let first = drafts.first else { throw AssistantError.badResponse }
         var examples: [BiasReport.Example] = []
         var seen = Set<String>()
@@ -420,10 +423,10 @@ final class PageAssistant {
             }
         }
         var limits = "An automated reading of this page's wording only. It doesn't check facts."
-        if partCount > 4 {
+        if partCount > readCount {
             limits += " Only the first part of this long page was read."
         }
-        if partCount > 1 {
+        if readCount > 1 {
             limits += " The claim, sourcing and missing views are judged from the opening."
         }
         return BiasReport(

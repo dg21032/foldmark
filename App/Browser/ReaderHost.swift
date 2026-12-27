@@ -8,6 +8,7 @@ import WebKit
 final class ReaderHost: NSObject, WKNavigationDelegate {
     let webView: WKWebView
     private let baseURL: URL?
+    private let article: Article
     private let open: (URL) -> Void
 
     init(article: Article, baseURL: URL?, open: @escaping (URL) -> Void) {
@@ -16,10 +17,16 @@ final class ReaderHost: NSObject, WKNavigationDelegate {
         configuration.defaultWebpagePreferences.allowsContentJavaScript = false
         self.webView = WKWebView(frame: .zero, configuration: configuration)
         self.baseURL = baseURL
+        self.article = article
         self.open = open
         super.init()
         webView.navigationDelegate = self
         webView.loadHTMLString(ReaderDocument.html(for: article), baseURL: baseURL)
+    }
+
+    /// Whether what this view was built from is still what `other` would show.
+    func shows(_ other: Article) -> Bool {
+        other.html == article.html && other.title == article.title && other.byline == article.byline
     }
 
     func webView(_ webView: WKWebView,

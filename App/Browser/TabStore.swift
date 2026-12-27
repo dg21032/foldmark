@@ -65,11 +65,11 @@ final class TabStore {
     }
 
     /// A window opened by a page. WebKit loads the request itself.
-    func newPopup(configuration: WKWebViewConfiguration, url: URL?, isPrivate: Bool) -> BrowserTab {
+    func newPopup(configuration: WKWebViewConfiguration, isPrivate: Bool) -> BrowserTab {
         let tab = BrowserTab(id: UUID(), isPrivate: isPrivate, configuration: configuration,
                              context: context, isPopup: true)
         tab.owner = self
-        tab.preparePopup(url: url)
+        tab.preparePopup()
         tabs.append(tab)
         selectedID = tab.id
         return tab
