@@ -21,7 +21,7 @@ export const test = base.extend({
     await use(async (html, { url = "https://example.com/news/story", rules, type = "text/html; charset=utf-8" } = {}) => {
       await page.route("**/*", (route) =>
         route.request().resourceType() === "document"
-          ? route.fulfill({ contentType: type, body: html })
+          ? route.fulfill({ contentType: type, body: "\ufeff" + html }) // the mark keeps WebKit on UTF-8
           : route.fulfill({ status: 404, body: "" }),
       );
       await page.goto(url);

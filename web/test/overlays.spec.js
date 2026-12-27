@@ -108,3 +108,20 @@ for (const wall of [
     expect(await page.evaluate(() => Foldmark.page.extract().access)).toBe("paid");
   });
 }
+
+test("an 'Open TikTok' style prompt goes, a log-in dialog that also mentions the app stays", async ({ page, open }) => {
+  const prompt = (id, inner) => box(id, inner, "top:30%;left:20px;right:20px;height:260px");
+  await open(
+    `<main>${paragraphs(10)}</main>` +
+      prompt("t", "<b>NASA is on TikTok</b><p>Discover more trending creators on the app.</p><button>Open TikTok</button><button>Not now</button>"),
+    { rules },
+  );
+  await expect(page.locator("#t")).toBeHidden();
+  await open(
+    `<main>${paragraphs(10)}</main>` +
+      prompt("l", "<p>There's more to do in the app.</p><button>Open Threads</button><button>Continue with Instagram</button>"),
+    { rules },
+  );
+  await page.waitForTimeout(1200);
+  await expect(page.locator("#l")).toBeVisible();
+});

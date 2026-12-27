@@ -63,3 +63,18 @@ test("X: the timeline is hidden only while For You is selected", async ({ page, 
   });
   await expect(page.locator("section")).toBeVisible();
 });
+
+test("YouTube home keeps its search box, and a Shorts shelf goes with its header", async ({ page, open }) => {
+  const on = features.sites.find((s) => s.id === "youtube").features.filter((f) => f.defaultBanned);
+  await open(
+    `<ytm-browse><div tab-identifier="FEwhat_to_watch"><button id=search>Search YouTube</button>
+     <ytm-rich-item-renderer id=video>A video</ytm-rich-item-renderer></div></ytm-browse>
+     <grid-shelf-view-model id=shelf><h2>Easy recipes</h2><ytm-shorts-lockup-view-model>Short</ytm-shorts-lockup-view-model></grid-shelf-view-model>
+     <grid-shelf-view-model id=other><h2>Playlists</h2></grid-shelf-view-model>`,
+    { url: "https://m.youtube.com/", rules: { hide: on.flatMap((f) => f.hide) } },
+  );
+  await expect(page.locator("#search")).toBeVisible();
+  await expect(page.locator("#other")).toBeVisible();
+  await expect(page.locator("#video")).toBeHidden();
+  await expect(page.locator("#shelf")).toBeHidden();
+});

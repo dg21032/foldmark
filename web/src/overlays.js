@@ -4,10 +4,10 @@ import { adopt, clean, deepHas, deepText, makeSheet, recentGesture, shadowRoots,
 import { pageAccess, PAYWALL_TEXT } from "./access.js";
 
 const NUISANCE =
-  /cookie|consent|gdpr|we value your privacy|privacy (choices|preferences)|newsletter|in your inbox|email updates|(open|continue|view|see|read)( this| \w+)? (in|on) (the |our )?app\b|(get|download|install|use|try) (the|our) (\w+ )?app\b/i;
+  /cookie|consent|gdpr|we value your privacy|privacy (choices|preferences)|newsletter|in your inbox|email updates|(open|continue|view|see|read)( this| \w+)? (in|on) (the |our )?app\b|(get|download|install|use|try) (the|our) (\w+ )?app\b|\b(more|better|discover|watch)\b[^.!?]{0,60} (in|on) (the|our) app\b/i;
 const NEWSLETTER = /newsletter|in your inbox|email updates/i;
 const PROTECTED =
-  /subscriber|subscription|paywall|continue reading|keep reading|\b(log|sign)[ -]?in\b|password|abonn|suscri|abbonat|verify your age|age verification|are you (over|at least|1[89]|21)\b|\b(18|21) ?(\+|years)|date of birth|card number|credit card|checkout|payment|captcha|not a robot|verify (that )?you(['’]re| are) (a )?human|security check/i;
+  /subscriber|subscription|paywall|continue reading|keep reading|\b(log|sign)[ -]?in\b|continue with (google|apple|facebook|instagram|email)|password|abonn|suscri|abbonat|verify your age|age verification|are you (over|at least|1[89]|21)\b|\b(18|21) ?(\+|years)|date of birth|card number|credit card|checkout|payment|captcha|not a robot|verify (that )?you(['’]re| are) (a )?human|security check/i;
 const SENSITIVE =
   'input[type=password],input[autocomplete^="cc-"],input[name*="card" i],input[autocomplete="one-time-code"],iframe[src*="captcha" i],iframe[src*="challenges.cloudflare" i],iframe[src*="stripe" i],.g-recaptcha,.h-captcha,.cf-turnstile';
 

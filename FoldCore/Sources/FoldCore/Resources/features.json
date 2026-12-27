@@ -8,7 +8,7 @@
       "hosts": [
         "youtube.com"
       ],
-      "note": "All ytm-* element, tab-identifier and section-identifier selectors are unverified against the live site; path blocking is the dependable layer.",
+      "note": "Checked signed out on the live mobile site: Shorts, related videos and the home tab match. Comments, end screens and a signed-in home feed are unverified.",
       "features": [
         {
           "id": "youtube.shorts",
@@ -18,6 +18,7 @@
           "hide": [
             "ytm-reel-shelf-renderer",
             "ytm-shorts-lockup-view-model",
+            "grid-shelf-view-model:has(ytm-shorts-lockup-view-model)",
             "ytm-rich-section-renderer:has(a[href^=\"/shorts\"])",
             "ytm-video-with-context-renderer:has(a[href^=\"/shorts\"])",
             "ytm-pivot-bar-item-renderer:has(.pivot-shorts)",
@@ -42,8 +43,11 @@
           "detail": "The suggested videos on the home page",
           "defaultBanned": true,
           "hide": [
-            "ytm-browse[tab-identifier=\"FEwhat_to_watch\"] ytm-rich-grid-renderer",
-            "ytm-browse [tab-identifier=\"FEwhat_to_watch\"]"
+            "ytm-browse [tab-identifier=\"FEwhat_to_watch\"] ytm-rich-item-renderer",
+            "ytm-browse [tab-identifier=\"FEwhat_to_watch\"] ytm-media-item",
+            "ytm-browse [tab-identifier=\"FEwhat_to_watch\"] ytm-video-with-context-renderer",
+            "ytm-browse [tab-identifier=\"FEwhat_to_watch\"] ytm-feed-nudge-renderer",
+            "ytm-browse [tab-identifier=\"FEwhat_to_watch\"] ytm-chip-cloud-renderer"
           ],
           "hideContaining": [],
           "blockPaths": []
@@ -641,7 +645,7 @@
       "hosts": [
         "twitch.tv"
       ],
-      "note": "All data-a-target and aria-label selectors are unverified against the live site; path blocking is the dependable layer.",
+      "note": "The Recommended selectors are for the desktop site and match nothing on the mobile home page; the home page switch covers mobile.",
       "features": [
         {
           "id": "twitch.recommended",
@@ -655,6 +659,20 @@
           ],
           "hideContaining": [],
           "blockPaths": []
+        },
+        {
+          "id": "twitch.home",
+          "name": "Home page",
+          "detail": "Opens the category list instead",
+          "defaultBanned": false,
+          "hide": [],
+          "hideContaining": [],
+          "blockPaths": [
+            {
+              "pattern": "^/(home/?)?(\\?.*)?$",
+              "redirectTo": "/directory"
+            }
+          ]
         },
         {
           "id": "twitch.clips",
