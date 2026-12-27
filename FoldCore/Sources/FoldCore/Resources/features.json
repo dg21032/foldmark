@@ -1,0 +1,705 @@
+{
+  "version": 1,
+  "sites": [
+    {
+      "id": "youtube",
+      "name": "YouTube",
+      "symbol": "play.rectangle",
+      "hosts": [
+        "youtube.com"
+      ],
+      "note": "All ytm-* element, tab-identifier and section-identifier selectors are unverified against the live site; path blocking is the dependable layer.",
+      "features": [
+        {
+          "id": "youtube.shorts",
+          "name": "Shorts",
+          "detail": "Shelf, tab and player",
+          "defaultBanned": true,
+          "hide": [
+            "ytm-reel-shelf-renderer",
+            "ytm-shorts-lockup-view-model",
+            "ytm-rich-section-renderer:has(a[href^=\"/shorts\"])",
+            "ytm-video-with-context-renderer:has(a[href^=\"/shorts\"])",
+            "ytm-pivot-bar-item-renderer:has(.pivot-shorts)",
+            "a[href^=\"/shorts\"]"
+          ],
+          "hideContaining": [
+            {
+              "scope": "ytm-rich-section-renderer",
+              "pattern": "^\\s*Shorts\\b"
+            }
+          ],
+          "blockPaths": [
+            {
+              "pattern": "^/shorts(/|\\?|$)",
+              "redirectTo": null
+            }
+          ]
+        },
+        {
+          "id": "youtube.home",
+          "name": "Home recommendations",
+          "detail": "The suggested videos on the home page",
+          "defaultBanned": true,
+          "hide": [
+            "ytm-browse[tab-identifier=\"FEwhat_to_watch\"] ytm-rich-grid-renderer",
+            "ytm-browse [tab-identifier=\"FEwhat_to_watch\"]"
+          ],
+          "hideContaining": [],
+          "blockPaths": []
+        },
+        {
+          "id": "youtube.homePage",
+          "name": "Home page",
+          "detail": "Open subscriptions instead of home",
+          "defaultBanned": false,
+          "hide": [],
+          "hideContaining": [],
+          "blockPaths": [
+            {
+              "pattern": "^/(\\?.*)?$",
+              "redirectTo": "/feed/subscriptions"
+            }
+          ]
+        },
+        {
+          "id": "youtube.related",
+          "name": "Up next and related",
+          "detail": "Videos suggested under and after a video",
+          "defaultBanned": true,
+          "hide": [
+            "ytm-item-section-renderer[section-identifier=\"related-items\"]",
+            "ytm-single-column-watch-next-results-renderer [section-identifier=\"related-items\"]",
+            ".ytp-endscreen-content",
+            ".ytp-ce-element",
+            ".ytp-autonav-endscreen"
+          ],
+          "hideContaining": [],
+          "blockPaths": []
+        },
+        {
+          "id": "youtube.comments",
+          "name": "Comments",
+          "detail": "Comment section under videos",
+          "defaultBanned": false,
+          "hide": [
+            "ytm-comments-entry-point-header-renderer",
+            "ytm-comment-section-renderer",
+            "ytm-item-section-renderer[section-identifier=\"comments-entry-point\"]"
+          ],
+          "hideContaining": [],
+          "blockPaths": []
+        },
+        {
+          "id": "youtube.trending",
+          "name": "Trending and Explore",
+          "detail": "Trending pages and their links",
+          "defaultBanned": true,
+          "hide": [
+            "a[href^=\"/feed/trending\"]",
+            "a[href^=\"/feed/explore\"]"
+          ],
+          "hideContaining": [],
+          "blockPaths": [
+            {
+              "pattern": "^/feed/(trending|explore)(/|\\?|$)",
+              "redirectTo": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "instagram",
+      "name": "Instagram",
+      "symbol": "camera",
+      "hosts": [
+        "instagram.com"
+      ],
+      "note": "Suggested-post, stories and navigation selectors are unverified against the live site; path blocking is the dependable layer.",
+      "features": [
+        {
+          "id": "instagram.reels",
+          "name": "Reels",
+          "detail": "The Reels feed and tab",
+          "defaultBanned": true,
+          "hide": [
+            "a[href=\"/reels/\"]"
+          ],
+          "hideContaining": [],
+          "blockPaths": [
+            {
+              "pattern": "^/reels(/|\\?|$)",
+              "redirectTo": null
+            }
+          ]
+        },
+        {
+          "id": "instagram.explore",
+          "name": "Explore",
+          "detail": "The Explore grid",
+          "defaultBanned": true,
+          "hide": [
+            "a[href=\"/explore/\"]"
+          ],
+          "hideContaining": [],
+          "blockPaths": [
+            {
+              "pattern": "^/explore(/|\\?|$)",
+              "redirectTo": null
+            }
+          ]
+        },
+        {
+          "id": "instagram.suggested",
+          "name": "Suggested posts",
+          "detail": "Posts and accounts you don't follow",
+          "defaultBanned": true,
+          "hide": [],
+          "hideContaining": [
+            {
+              "scope": "article",
+              "pattern": "(^|\\n)\\s*(Suggested for you|Suggested posts|Because you (watched|follow|liked)[^\\n]*)\\s*(\\n|$)"
+            },
+            {
+              "scope": "main section > div > div",
+              "pattern": "^\\s*Suggested (for you|posts)\\b"
+            }
+          ],
+          "blockPaths": []
+        },
+        {
+          "id": "instagram.stories",
+          "name": "Stories",
+          "detail": "The stories row and viewer",
+          "defaultBanned": false,
+          "hide": [
+            "div[role=\"menu\"]:has(canvas)",
+            "[data-pagelet=\"story_tray\"]"
+          ],
+          "hideContaining": [],
+          "blockPaths": [
+            {
+              "pattern": "^/stories(/|\\?|$)",
+              "redirectTo": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "x",
+      "name": "X",
+      "symbol": "bubble.left",
+      "hosts": [
+        "x.com",
+        "twitter.com"
+      ],
+      "note": "All data-testid and aria-label selectors are unverified against the live site; path blocking is the dependable layer. For You and Following share a path, so the timeline is hidden only while the first tab is selected.",
+      "features": [
+        {
+          "id": "x.forYou",
+          "name": "For You timeline",
+          "detail": "Hidden while For You is selected. Following still works.",
+          "defaultBanned": true,
+          "hide": [
+            "[data-testid=\"primaryColumn\"]:has([role=\"tablist\"] > :first-child [role=\"tab\"][aria-selected=\"true\"], [role=\"tablist\"] > [role=\"tab\"]:first-child[aria-selected=\"true\"]):has([data-testid=\"ScrollSnap-List\"]) section[role=\"region\"]"
+          ],
+          "hideContaining": [],
+          "blockPaths": []
+        },
+        {
+          "id": "x.explore",
+          "name": "Explore and trending",
+          "detail": "Explore page and trend lists",
+          "defaultBanned": true,
+          "hide": [
+            "a[href=\"/explore\"]",
+            "[data-testid=\"trend\"]",
+            "[aria-label=\"Timeline: Trending now\"]"
+          ],
+          "hideContaining": [],
+          "blockPaths": [
+            {
+              "pattern": "^/(explore|i/trends)(/|\\?|$)",
+              "redirectTo": null
+            }
+          ]
+        },
+        {
+          "id": "x.whoToFollow",
+          "name": "Who to follow",
+          "detail": "Account suggestions",
+          "defaultBanned": true,
+          "hide": [
+            "aside[aria-label=\"Who to follow\"]",
+            "[data-testid=\"cellInnerDiv\"]:has([data-testid=\"UserCell\"] [data-testid$=\"-follow\"]):has(a[href^=\"/i/connect_people\"])",
+            "a[href^=\"/i/connect_people\"]"
+          ],
+          "hideContaining": [
+            {
+              "scope": "[data-testid=\"cellInnerDiv\"]",
+              "pattern": "^\\s*Who to follow\\b"
+            }
+          ],
+          "blockPaths": []
+        }
+      ]
+    },
+    {
+      "id": "facebook",
+      "name": "Facebook",
+      "symbol": "person.2",
+      "hosts": [
+        "facebook.com"
+      ],
+      "note": "Facebook obfuscates its markup, so post and tray selectors are unverified against the live site; path blocking is the dependable layer.",
+      "features": [
+        {
+          "id": "facebook.reels",
+          "name": "Reels",
+          "detail": "Reels feed, shelves and links",
+          "defaultBanned": true,
+          "hide": [
+            "a[href^=\"/reel/\"]",
+            "a[href^=\"/reels\"]",
+            "[role=\"article\"]:has(a[href*=\"/reel/\"])",
+            "[aria-label=\"Reels\"]"
+          ],
+          "hideContaining": [
+            {
+              "scope": "[role=\"article\"]",
+              "pattern": "(^|\\n)\\s*(Reels( and short videos)?)\\s*(\\n|$)"
+            }
+          ],
+          "blockPaths": [
+            {
+              "pattern": "^/reels?(/|\\?|$)",
+              "redirectTo": null
+            }
+          ]
+        },
+        {
+          "id": "facebook.suggested",
+          "name": "Suggested posts",
+          "detail": "Posts from pages and people you don't follow",
+          "defaultBanned": true,
+          "hide": [],
+          "hideContaining": [
+            {
+              "scope": "[role=\"article\"]",
+              "pattern": "(^|\\n)\\s*(Suggested for you|People you may know|Suggested groups)\\s*(\\n|$)"
+            }
+          ],
+          "blockPaths": []
+        },
+        {
+          "id": "facebook.watch",
+          "name": "Watch",
+          "detail": "The video tab",
+          "defaultBanned": false,
+          "hide": [
+            "a[href^=\"/watch\"]"
+          ],
+          "hideContaining": [],
+          "blockPaths": [
+            {
+              "pattern": "^/watch(/?$|/?\\?(?!v=))",
+              "redirectTo": null
+            }
+          ]
+        },
+        {
+          "id": "facebook.marketplace",
+          "name": "Marketplace",
+          "detail": "Marketplace tab and pages",
+          "defaultBanned": false,
+          "hide": [
+            "a[href^=\"/marketplace\"]"
+          ],
+          "hideContaining": [],
+          "blockPaths": [
+            {
+              "pattern": "^/marketplace(/|\\?|$)",
+              "redirectTo": null
+            }
+          ]
+        },
+        {
+          "id": "facebook.stories",
+          "name": "Stories",
+          "detail": "The stories tray",
+          "defaultBanned": false,
+          "hide": [
+            "[aria-label=\"Stories\"]",
+            "[data-pagelet=\"Stories\"]"
+          ],
+          "hideContaining": [],
+          "blockPaths": [
+            {
+              "pattern": "^/stories(/|\\?|$)",
+              "redirectTo": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tiktok",
+      "name": "TikTok",
+      "symbol": "music.note",
+      "hosts": [
+        "tiktok.com"
+      ],
+      "note": "All data-e2e selectors are unverified against the live site; path blocking is the dependable layer. A shared video link still opens.",
+      "features": [
+        {
+          "id": "tiktok.forYou",
+          "name": "For You feed",
+          "detail": "The endless video feed",
+          "defaultBanned": true,
+          "hide": [],
+          "hideContaining": [],
+          "blockPaths": [
+            {
+              "pattern": "^/(\\?.*)?$",
+              "redirectTo": null
+            },
+            {
+              "pattern": "^/foryou(/|\\?|$)",
+              "redirectTo": null
+            }
+          ]
+        },
+        {
+          "id": "tiktok.explore",
+          "name": "Explore",
+          "detail": "The Explore page",
+          "defaultBanned": true,
+          "hide": [
+            "a[href^=\"/explore\"]",
+            "[data-e2e=\"nav-explore\"]"
+          ],
+          "hideContaining": [],
+          "blockPaths": [
+            {
+              "pattern": "^/explore(/|\\?|$)",
+              "redirectTo": null
+            }
+          ]
+        },
+        {
+          "id": "tiktok.nextVideos",
+          "name": "Next and related videos",
+          "detail": "Recommendations around a single video",
+          "defaultBanned": true,
+          "hide": [
+            "[data-e2e=\"recommend-list-item-container\"] ~ [data-e2e=\"recommend-list-item-container\"]",
+            "[data-e2e=\"related-video\"]",
+            "[data-e2e=\"browse-related\"]",
+            "[data-e2e=\"arrow-right\"]",
+            "[data-e2e=\"arrow-left\"]",
+            "[data-e2e=\"user-post-item-list\"] ~ [data-e2e*=\"recommend\"]"
+          ],
+          "hideContaining": [],
+          "blockPaths": []
+        }
+      ]
+    },
+    {
+      "id": "reddit",
+      "name": "Reddit",
+      "symbol": "bubble.left.and.bubble.right",
+      "hosts": [
+        "reddit.com"
+      ],
+      "note": "All shreddit-* element and attribute selectors are unverified against the live site; path blocking is the dependable layer.",
+      "features": [
+        {
+          "id": "reddit.popular",
+          "name": "Popular and All",
+          "detail": "The site-wide ranked feeds",
+          "defaultBanned": true,
+          "hide": [
+            "a[href^=\"/r/popular\"]",
+            "a[href^=\"/r/all\"]"
+          ],
+          "hideContaining": [],
+          "blockPaths": [
+            {
+              "pattern": "^/r/(popular|all)(/|\\?|$)",
+              "redirectTo": null
+            }
+          ]
+        },
+        {
+          "id": "reddit.recommended",
+          "name": "Recommended posts",
+          "detail": "Posts from communities you haven't joined",
+          "defaultBanned": true,
+          "hide": [
+            "shreddit-post[recommendation-source]"
+          ],
+          "hideContaining": [
+            {
+              "scope": "shreddit-post, article",
+              "pattern": "Because you(’|'| ha)ve (shown interest|visited)|Similar to (communities|posts)|Popular (near you|in your area)"
+            }
+          ],
+          "blockPaths": []
+        },
+        {
+          "id": "reddit.home",
+          "name": "Home feed",
+          "detail": "The ranked feed on the front page",
+          "defaultBanned": true,
+          "hide": [
+            "shreddit-app[pagetype=\"home\"] shreddit-feed",
+            "shreddit-app[routename=\"frontpage\"] shreddit-feed"
+          ],
+          "hideContaining": [],
+          "blockPaths": []
+        }
+      ]
+    },
+    {
+      "id": "linkedin",
+      "name": "LinkedIn",
+      "symbol": "briefcase",
+      "hosts": [
+        "linkedin.com"
+      ],
+      "note": "All feed and news selectors are unverified against the live site; path blocking is the dependable layer.",
+      "features": [
+        {
+          "id": "linkedin.suggested",
+          "name": "Suggested and promoted posts",
+          "detail": "Posts from outside your network and ads",
+          "defaultBanned": true,
+          "hide": [],
+          "hideContaining": [
+            {
+              "scope": "[data-id^=\"urn:li:activity\"], .feed-shared-update-v2, li.feed-item, main article",
+              "pattern": "(^|\\n)\\s*(Suggested|Promoted|Recommended for you)\\s*(\\n|$)"
+            }
+          ],
+          "blockPaths": []
+        },
+        {
+          "id": "linkedin.feed",
+          "name": "Home feed",
+          "detail": "The whole home feed",
+          "defaultBanned": false,
+          "hide": [
+            ".scaffold-finite-scroll",
+            "main .feed-container"
+          ],
+          "hideContaining": [],
+          "blockPaths": []
+        },
+        {
+          "id": "linkedin.news",
+          "name": "News",
+          "detail": "LinkedIn News and games",
+          "defaultBanned": true,
+          "hide": [
+            "[aria-label=\"LinkedIn News\"]",
+            ".news-module",
+            "a[href^=\"/games\"]"
+          ],
+          "hideContaining": [],
+          "blockPaths": [
+            {
+              "pattern": "^/(news|games)(/|\\?|$)",
+              "redirectTo": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "threads",
+      "name": "Threads",
+      "symbol": "at",
+      "hosts": [
+        "threads.net",
+        "threads.com"
+      ],
+      "note": "Link and feed selectors are unverified against the live site; path blocking is the dependable layer.",
+      "features": [
+        {
+          "id": "threads.forYou",
+          "name": "For You",
+          "detail": "Open Following instead of the ranked feed",
+          "defaultBanned": true,
+          "hide": [],
+          "hideContaining": [],
+          "blockPaths": [
+            {
+              "pattern": "^/(\\?.*)?$",
+              "redirectTo": "/following"
+            },
+            {
+              "pattern": "^/for_you(/|\\?|$)",
+              "redirectTo": "/following"
+            }
+          ]
+        },
+        {
+          "id": "threads.search",
+          "name": "Search suggestions",
+          "detail": "Suggested accounts and trending topics",
+          "defaultBanned": false,
+          "hide": [
+            "a[href=\"/search\"]"
+          ],
+          "hideContaining": [],
+          "blockPaths": [
+            {
+              "pattern": "^/search/?$",
+              "redirectTo": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "snapchat",
+      "name": "Snapchat",
+      "symbol": "bolt",
+      "hosts": [
+        "snapchat.com"
+      ],
+      "note": "Spotlight link selectors are unverified against the live site; path blocking is the dependable layer.",
+      "features": [
+        {
+          "id": "snapchat.spotlight",
+          "name": "Spotlight",
+          "detail": "The short video feed",
+          "defaultBanned": true,
+          "hide": [
+            "a[href^=\"/spotlight\"]"
+          ],
+          "hideContaining": [],
+          "blockPaths": [
+            {
+              "pattern": "^/spotlight(/|\\?|$)",
+              "redirectTo": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pinterest",
+      "name": "Pinterest",
+      "symbol": "pin",
+      "hosts": [
+        "pinterest.com"
+      ],
+      "note": "All data-test-id selectors are unverified against the live site; path blocking is the dependable layer.",
+      "features": [
+        {
+          "id": "pinterest.home",
+          "name": "Home feed",
+          "detail": "The recommended pins on the home page",
+          "defaultBanned": true,
+          "hide": [
+            "[data-test-id=\"homefeed-feed\"]"
+          ],
+          "hideContaining": [],
+          "blockPaths": [
+            {
+              "pattern": "^/homefeed(/|\\?|$)",
+              "redirectTo": null
+            }
+          ]
+        },
+        {
+          "id": "pinterest.today",
+          "name": "Today and Explore",
+          "detail": "Daily picks and trends",
+          "defaultBanned": true,
+          "hide": [
+            "a[href^=\"/today\"]",
+            "a[href^=\"/ideas\"]"
+          ],
+          "hideContaining": [],
+          "blockPaths": [
+            {
+              "pattern": "^/(today|ideas)(/|\\?|$)",
+              "redirectTo": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "twitch",
+      "name": "Twitch",
+      "symbol": "tv",
+      "hosts": [
+        "twitch.tv"
+      ],
+      "note": "All data-a-target and aria-label selectors are unverified against the live site; path blocking is the dependable layer.",
+      "features": [
+        {
+          "id": "twitch.recommended",
+          "name": "Recommended channels",
+          "detail": "Suggested channels and the front page carousel",
+          "defaultBanned": true,
+          "hide": [
+            "[aria-label=\"Recommended Channels\"]",
+            "[data-a-target=\"front-page-carousel\"]",
+            "[data-a-target=\"recommended-channel\"]"
+          ],
+          "hideContaining": [],
+          "blockPaths": []
+        },
+        {
+          "id": "twitch.clips",
+          "name": "Clip feeds",
+          "detail": "Browsable lists of clips. A shared clip still opens.",
+          "defaultBanned": true,
+          "hide": [
+            "[data-a-target=\"clips-feed\"]"
+          ],
+          "hideContaining": [],
+          "blockPaths": [
+            {
+              "pattern": "^/[^/]+/clips(/|\\?|$)",
+              "redirectTo": null
+            },
+            {
+              "pattern": "^/directory/[^?]*/clips(/|\\?|$)",
+              "redirectTo": null
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "global": [
+    {
+      "id": "global.autoplay",
+      "name": "Autoplay",
+      "detail": "Videos wait until you press play",
+      "symbol": "play.slash",
+      "defaultBanned": true
+    },
+    {
+      "id": "global.infiniteScroll",
+      "name": "Endless feeds",
+      "detail": "Feeds stop after a few screens",
+      "symbol": "arrow.down.to.line",
+      "defaultBanned": true
+    },
+    {
+      "id": "global.overlays",
+      "name": "Popups and banners",
+      "detail": "Cookie, newsletter and app prompts. Paywalls are left alone.",
+      "symbol": "xmark.rectangle",
+      "defaultBanned": true
+    }
+  ]
+}

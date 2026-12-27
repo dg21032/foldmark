@@ -4,3 +4,4 @@ build/
 Generated/
 .DS_Store
 .build/
+test-results/
