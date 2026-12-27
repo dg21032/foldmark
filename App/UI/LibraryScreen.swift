@@ -3,7 +3,7 @@ import SwiftUI
 
 struct LibraryScreen: View {
     private enum Part: String, CaseIterable, Identifiable {
-        case history = "History", bookmarks = "Bookmarks"
+        case bookmarks = "Favorites", history = "History"
         var id: String { rawValue }
     }
 
@@ -14,7 +14,7 @@ struct LibraryScreen: View {
 
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @State private var part = Part.history
+    @State private var part = Part.bookmarks
     @State private var confirmingClear = false
 
     private var days: [Day] {
@@ -29,11 +29,14 @@ struct LibraryScreen: View {
                 picker
                 if part == .history { historyList } else { bookmarkList }
             }
-            .navigationTitle("Library")
+            .navigationTitle("Favorites and history")
             .toolbarTitleDisplayMode(.inline)
             .toolbar { items }
             .confirmationDialog("Clear all history?", isPresented: $confirmingClear, titleVisibility: .visible) {
-                Button("Clear history", role: .destructive) { model.library.clearHistory() }
+                Button("Clear history", role: .destructive) {
+                    model.library.clearHistory()
+                    SiteIcons.shared.clear()
+                }
                 Button("Cancel", role: .cancel) {}
             }
         }
@@ -78,12 +81,12 @@ struct LibraryScreen: View {
 
     @ViewBuilder private var bookmarkList: some View {
         if model.library.bookmarks.isEmpty {
-            Text("No bookmarks.").foregroundStyle(.secondary)
+            Text("No favorites yet. Add one from the page menu.").foregroundStyle(.secondary)
         }
         ForEach(model.library.bookmarks) { page in
             PageRow(title: page.title, url: page.url) { model.open(page.url, inNewTab: false) }
                 .swipeActions {
-                    Button("Remove", systemImage: "bookmark.slash", role: .destructive) {
+                    Button("Remove", systemImage: "star.slash", role: .destructive) {
                         model.library.toggleBookmark(url: page.url, title: page.title)
                     }
                 }

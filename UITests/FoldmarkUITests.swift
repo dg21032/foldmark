@@ -1,7 +1,7 @@
 import XCTest
 
 /// Runs Foldmark with the `-demo` launch argument: in-memory stores and a bundled sample page.
-/// `-screen <name>` opens one screen at launch (start, page, notes, assistant, focus, blocked, tabs).
+/// `-screen <name>` opens one screen at launch (start, typing, page, notes, assistant, focus, blocked, tabs).
 final class FoldmarkUITests: XCTestCase {
     private var app: XCUIApplication!
 
@@ -33,17 +33,60 @@ final class FoldmarkUITests: XCTestCase {
         app.descendants(matching: .any)[identifier].firstMatch
     }
 
-    func testAddressScreenAcceptsTyping() throws {
-        launch()
+    /// One tap on the address bar edits it in place, above the keyboard. No other screen, no second field.
+    func testAddressBarEditsInPlace() throws {
+        launch(screen: "start")
         let address = element("address")
-        XCTAssertTrue(address.waitForExistence(timeout: 10), "The address bar should be on the start screen")
+        XCTAssertTrue(address.waitForExistence(timeout: 10), "The address bar should be on the start page")
+        XCTAssertEqual(app.textFields.count, 1, "There should be one search field on the start page")
         address.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "One tap should bring up the keyboard")
+        XCTAssertEqual(app.textFields.count, 1, "Editing should reuse the same field")
+        XCTAssertLessThanOrEqual(address.frame.maxY, app.keyboards.firstMatch.frame.minY + 4, "The field should sit above the keyboard")
+        save("typing-empty")
 
-        let field = element("addressField")
-        XCTAssertTrue(field.waitForExistence(timeout: 5), "Tapping the address bar should show the address field")
-        field.typeText("example.org")
-        let typed = field.value as? String ?? ""
-        XCTAssertTrue(typed.contains("example.org"), "The field should show what was typed, got \"\(typed)\"")
+        address.typeText("libr")
+        sleep(1)
+        save("typing-query")
+        element("cancelAddress").tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "Cancel should put the keyboard away")
+
+        address.tap()
+        address.typeText("example.com/news/library-hours\n")
+        let headline = app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Town library'")).firstMatch
+        XCTAssertTrue(headline.waitForExistence(timeout: 10), "Go should open the page")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "Go should put the keyboard away")
+        save("typing-loaded")
+    }
+
+    /// With a page open, a tap selects the whole address, so typing replaces it.
+    func testTypingReplacesTheCurrentAddress() throws {
+        launch(screen: "page")
+        let address = element("address")
+        XCTAssertTrue(address.waitForExistence(timeout: 10))
+        sleep(2)
+        address.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
+        sleep(1)
+        address.typeText("bread")
+        XCTAssertEqual(address.value as? String, "bread", "The old address should be selected and replaced")
+    }
+
+    func testBarShrinksOnScrollAndPageMenuOpens() throws {
+        launch(screen: "page")
+        let menu = element("pageMenu")
+        XCTAssertTrue(menu.waitForExistence(timeout: 10))
+        menu.tap()
+        XCTAssertTrue(app.buttons["Blocking on this site"].waitForExistence(timeout: 5), "The page menu should open from the bar")
+        save("page-menu")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.2)).tap()
+        let page = app.webViews.firstMatch
+        page.swipeUp()
+        sleep(1)
+        save("scrolled")
+        page.swipeDown()
+        page.swipeDown()
+        XCTAssertTrue(element("address").waitForExistence(timeout: 5), "Scrolling up should bring the bar back")
     }
 
     func testAddedNoteIsListed() throws {
@@ -90,17 +133,17 @@ final class FoldmarkUITests: XCTestCase {
         XCTAssertTrue(newTab.waitForExistence(timeout: 10), "The tab switcher should have a New tab button")
         newTab.tap()
 
-        XCTAssertTrue(element("addressField").waitForExistence(timeout: 10) || element("address").waitForExistence(timeout: 5),
+        XCTAssertTrue(element("address").waitForExistence(timeout: 10),
                       "A new tab should open with an address bar")
     }
 
     /// A large iPhone on its side has the regular width of iPhone Duo's inner display: page and panel side by side.
     func testWideLayoutShowsPageAndPanelTogether() throws {
         XCUIDevice.shared.orientation = .landscapeLeft
-        for screen in ["page", "notes", "assistant", "focus", "start", "tabs"] {
+        for screen in ["page", "notes", "assistant", "focus", "start", "typing", "tabs"] {
             launch(screen: screen)
             XCTAssertTrue(element("address").waitForExistence(timeout: 15) || element("newTab").exists)
-            sleep(3)
+            sleep(4)
             save("wide-\(screen)")
         }
         launch(screen: "notes")

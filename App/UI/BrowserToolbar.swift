@@ -1,131 +1,52 @@
 import FoldCore
 import SwiftUI
 
-/// The system bars. State comes in as values so the bars redraw when the page changes.
+/// The system bars. On the outer display they become the column of buttons at the side.
 struct BrowserToolbar: ToolbarContent {
     let tab: BrowserTab
     let canGoBack: Bool
     let canGoForward: Bool
     let tabCount: Int
+    let isCompact: Bool
 
     private var model: AppModel { AppModel.shared }
 
     var body: some ToolbarContent {
-        ToolbarItem(placement: .principal) {
-            AddressButton(tab: tab)
+        if !isCompact {
+            ToolbarItem(placement: .principal) {
+                AddressBar(tab: tab).frame(minWidth: 280, idealWidth: 520, maxWidth: 560)
+            }
         }
         ToolbarItemGroup(placement: .bottomBar) {
             Button("Back", systemImage: "chevron.backward") { tab.goBack() }
                 .disabled(!canGoBack)
+                .tint(.primary)
                 .accessibilityIdentifier("back")
-            Button("Forward", systemImage: "chevron.forward") { tab.goForward() }
-                .disabled(!canGoForward)
-                .accessibilityIdentifier("forward")
+            if canGoForward {
+                Button("Forward", systemImage: "chevron.forward") { tab.goForward() }
+                    .tint(.primary)
+                    .accessibilityIdentifier("forward")
+            }
         }
         .visibilityPriority(.high)
+        ToolbarSpacer(.flexible, placement: .bottomBar)
         ToolbarItemGroup(placement: .bottomBar) {
             Button("Notes", systemImage: "note.text") { model.togglePanel(.notes) }
+                .tint(.primary)
                 .accessibilityIdentifier("notes")
             Button("Assistant", systemImage: "text.bubble") { model.togglePanel(.assistant) }
+                .tint(.primary)
                 .accessibilityIdentifier("assistant")
-            Button("Tabs", systemImage: "square.on.square") { model.show(.tabs) }
-                .accessibilityValue("\(tabCount)")
-                .accessibilityIdentifier("tabs")
-        }
-        ToolbarOverflowMenu {
-            OverflowItems(tab: tab)
+            tabsButton
         }
     }
-}
 
-private struct OverflowItems: View {
-    let tab: BrowserTab
-    private var model: AppModel { AppModel.shared }
-
-    private var bookmarked: Bool {
-        guard let url = tab.url else { return false }
-        return model.library.isBookmarked(url)
-    }
-
-    var body: some View {
-        Group {
-            Button(tab.isReading ? "Close reader" : "Reader", systemImage: "doc.plaintext") {
-                tab.isReading.toggle()
-            }
-            .disabled(!tab.isReading && tab.article?.isArticle != true)
-            .accessibilityIdentifier("reader")
-            Button("Focus", systemImage: "eye.slash") { model.panel = .focus }
-            Button(bookmarked ? "Remove bookmark" : "Add bookmark",
-                   systemImage: bookmarked ? "bookmark.fill" : "bookmark") {
-                if let url = tab.url { model.library.toggleBookmark(url: url, title: tab.title) }
-            }
-            .disabled(tab.url == nil)
-            Button("Share", systemImage: "square.and.arrow.up") {
-                if let url = tab.url { Dialogs.share([url], window: tab.webView.window) }
-            }
-            .disabled(tab.url == nil)
-            Button("Find in page", systemImage: "magnifyingglass") { tab.showFind() }
-                .disabled(tab.url == nil)
-        }
-        Group {
-            Button(tab.isLoading ? "Stop" : "Reload",
-                   systemImage: tab.isLoading ? "xmark" : "arrow.clockwise") {
-                if tab.isLoading { tab.stop() } else { tab.reload() }
-            }
-            .disabled(tab.url == nil)
-            Button("New private tab", systemImage: "hand.raised") {
-                model.tabs.newTab(url: nil, isPrivate: true, select: true)
-            }
-            Button("Library", systemImage: "books.vertical") { model.show(.library) }
-            Button("Settings", systemImage: "gearshape") { model.show(.settings) }
-        }
-    }
-}
-
-extension BrowserTab {
-    func showFind() {
-        isReading = false
-        webView.findInteraction?.presentFindNavigator(showingReplace: false)
-    }
-}
-
-/// Host and connection state. Opens the address screen.
-private struct AddressButton: View {
-    let tab: BrowserTab
-
-    private var insecure: Bool { tab.url?.scheme?.lowercased() == "http" }
-
-    private var label: String {
-        guard let url = tab.url else { return "Search or enter address" }
-        return url.shownHost ?? url.absoluteString
-    }
-
-    var body: some View {
-        Button {
-            AppModel.shared.show(.address)
-        } label: {
-            HStack(spacing: 4) {
-                if tab.isPrivate { Image(systemName: "hand.raised.fill") }
-                if insecure {
-                    Text("Not secure").foregroundStyle(.secondary)
-                } else if tab.url?.scheme?.lowercased() == "https" {
-                    Image(systemName: "lock.fill").font(.caption)
-                }
-                Text(label).lineLimit(1).truncationMode(.head)
-            }
-            .font(.subheadline)
-            .frame(minWidth: 120, maxWidth: 320, minHeight: 36)
-        }
-        .accessibilityLabel(accessibilityText)
-        .accessibilityIdentifier("address")
-    }
-
-    private var accessibilityText: String {
-        var parts = ["Address", label]
-        if tab.isPrivate { parts.append("private tab") }
-        if insecure { parts.append("not secure") }
-        if tab.url?.scheme?.lowercased() == "https" { parts.append("secure connection") }
-        return parts.joined(separator: ", ")
+    private var tabsButton: some View {
+        Button("Tabs", systemImage: "square.on.square") { model.show(.tabs) }
+            .tint(.primary)
+            .contextMenu { AppMenuItems() }
+            .accessibilityValue("\(tabCount)")
+            .accessibilityIdentifier("tabs")
     }
 }
 
@@ -155,7 +76,7 @@ struct KeyboardShortcuts: View {
 
     private var appButtons: some View {
         Group {
-            Button("Address") { model.show(.address) }.keyboardShortcut("l", modifiers: .command)
+            Button("Address") { model.beginAddressEditing() }.keyboardShortcut("l", modifiers: .command)
             Button("New tab") { newTab(isPrivate: false) }.keyboardShortcut("t", modifiers: .command)
             Button("New private tab") { newTab(isPrivate: true) }.keyboardShortcut("n", modifiers: [.command, .shift])
             Button("Close tab") { model.tabs.close(model.tabs.selectedID) }.keyboardShortcut("w", modifiers: .command)
@@ -166,7 +87,7 @@ struct KeyboardShortcuts: View {
     }
 
     private func newTab(isPrivate: Bool) {
-        model.tabs.newTab(url: nil, isPrivate: isPrivate, select: true)
+        model.newTab(isPrivate: isPrivate)
     }
 
     private func toggleReader() {

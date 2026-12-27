@@ -102,12 +102,17 @@ private struct SearchSection: View {
 
     var body: some View {
         @Bindable var model = model
-        Section("Search") {
+        Section {
             Picker("Search engine", selection: $model.searchEngine) {
                 ForEach(SearchEngine.allCases) { engine in
                     Text(engine.name).tag(engine)
                 }
             }
+            Toggle("Search suggestions", isOn: $model.showsSearchSuggestions)
+        } header: {
+            Text("Search")
+        } footer: {
+            Text("Suggestions send what you type to \(model.searchEngine.name). Never in private tabs.")
         }
     }
 }
@@ -135,6 +140,7 @@ private struct DataSection: View {
     private func clear() {
         WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
                                                 modifiedSince: .distantPast) {
+            SiteIcons.shared.clear()
             cleared = true
         }
     }

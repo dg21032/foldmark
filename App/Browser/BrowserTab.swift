@@ -46,6 +46,12 @@ final class BrowserTab: NSObject, Identifiable {
     var isReading: Bool = false
     private(set) var missingHighlights: Set<UUID> = []
     private(set) var isPicking: Bool = false
+    /// The address bar shrinks while reading down a page.
+    var barCollapsed: Bool = false
+    /// The page's background, for the area behind the bars.
+    private(set) var pageColor: UIColor?
+    /// For the tab overview.
+    private(set) var snapshot: UIImage?
     /// False from the start of a navigation until the page has stopped changing.
     private(set) var isSettled: Bool = false
 
@@ -70,6 +76,7 @@ final class BrowserTab: NSObject, Identifiable {
     @ObservationIgnored private var paidPages: Set<PageKey> = []
     @ObservationIgnored private var mediaSuspended = false
     @ObservationIgnored private var reader: ReaderHost?
+    @ObservationIgnored private var scrollAnchor: CGFloat = 0
 
     init(id: UUID, isPrivate: Bool, configuration: WKWebViewConfiguration,
          context: BrowserContext, isPopup: Bool) {
@@ -118,8 +125,50 @@ final class BrowserTab: NSObject, Identifiable {
             },
             webView.observe(\.canGoForward) { [weak self] _, _ in
                 MainActor.assumeIsolated { self?.updateHistoryState() }
+            },
+            webView.observe(\.underPageBackgroundColor) { [weak self] _, _ in
+                MainActor.assumeIsolated { self?.pageColor = self?.webView.underPageBackgroundColor }
+            },
+            webView.scrollView.observe(\.contentOffset) { [weak self] _, _ in
+                MainActor.assumeIsolated { self?.pageDidScroll() }
             }
         ]
+    }
+
+    /// Collapses the bar after a deliberate scroll down and brings it back on the way up.
+    private func pageDidScroll() {
+        let view = webView.scrollView
+        let y = view.contentOffset.y + view.adjustedContentInset.top
+        let end = view.contentSize.height - view.bounds.height + view.adjustedContentInset.bottom
+        if y <= 8 {
+            scrollAnchor = 0
+            if barCollapsed { barCollapsed = false }
+            return
+        }
+        guard view.isTracking || view.isDecelerating, y < end - 8 else { return }
+        if barCollapsed ? y > scrollAnchor : y < scrollAnchor {
+            scrollAnchor = y // still going the same way
+        } else if abs(y - scrollAnchor) > 40 {
+            barCollapsed.toggle()
+            scrollAnchor = y
+        }
+    }
+
+    /// The keyboard is up for a field on the page.
+    var isTypingOnPage: Bool {
+        webView.scrollView.subviews.contains { $0.isFirstResponder }
+    }
+
+    func updateSnapshot() {
+        guard url != nil, !isCovered, webView.window != nil, webView.bounds.width > 0 else { return }
+        let configuration = WKSnapshotConfiguration()
+        configuration.afterScreenUpdates = false
+        configuration.snapshotWidth = 360
+        webView.takeSnapshot(with: configuration) { [weak self] image, _ in
+            MainActor.assumeIsolated {
+                if let image { self?.snapshot = image }
+            }
+        }
     }
 
     // MARK: Lifecycle
@@ -266,6 +315,8 @@ final class BrowserTab: NSObject, Identifiable {
         isReading = false
         isPicking = false
         missingHighlights = []
+        barCollapsed = false
+        scrollAnchor = 0
     }
 
     /// The start page, a block screen or an error is in front of the web view.
@@ -796,6 +847,7 @@ extension BrowserTab: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         endRefreshing()
         if verdict == .allow { pageDidSettle() }
+        if !isPrivate && verdict == .allow { SiteIcons.shared.capture(from: webView) }
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {

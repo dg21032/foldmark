@@ -23,4 +23,12 @@ enum Demo {
         store.add(text: "Compare with last year's budget.", url: sampleURL, title: sampleTitle,
                   anchor: nil, color: .blue)
     }
+
+    static func addSites(to library: LibraryStore) {
+        for (name, address) in [("Wikipedia", "https://www.wikipedia.org"), ("The Harrowgate Ledger", "https://example.com"),
+                                ("Weather", "https://weather.example"), ("Maps", "https://maps.example"),
+                                ("Recipes", "https://recipes.example")] {
+            if let url = URL(string: address) { library.toggleBookmark(url: url, title: name) }
+        }
+    }
 }

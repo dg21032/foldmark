@@ -104,6 +104,19 @@ final class TabStore {
         selectedID = id
     }
 
+    /// Swiping the address bar. Past the last tab there is a new one, as in Safari.
+    func selectNeighbour(forward: Bool) {
+        let group = tabs.filter { $0.isPrivate == selected.isPrivate }
+        guard let index = group.firstIndex(where: { $0.id == selectedID }) else { return }
+        selected.updateSnapshot()
+        let next = index + (forward ? 1 : -1)
+        if group.indices.contains(next) {
+            selectedID = group[next].id
+        } else if forward && selected.url != nil {
+            newTab(url: nil, isPrivate: selected.isPrivate, select: true)
+        }
+    }
+
     func reopenLast() {
         guard let url = closed.popLast() else { return }
         newTab(url: url, isPrivate: false, select: true)

@@ -16,7 +16,7 @@ enum Panel: String, CaseIterable, Identifiable {
 
 /// Full screens presented as sheets.
 enum AppScreen: String, Identifiable {
-    case address, tabs, library, settings, allNotes
+    case tabs, library, settings, allNotes
     var id: String { rawValue }
 }
 
@@ -54,6 +54,17 @@ final class AppModel {
     var noteColor: HighlightColor = .yellow
     private(set) var draftIsPrivate = false
     var screen: AppScreen?
+
+    /// The address bar's text lives here so that folding the phone mid-search keeps it.
+    private(set) var isEditingAddress = false
+    var addressText = ""
+    var addressEdited = false
+    var showsSearchSuggestions: Bool {
+        didSet {
+            if !AppModel.isDemo { UserDefaults.standard.set(!showsSearchSuggestions, forKey: "hidesSearchSuggestions") }
+        }
+    }
+
     /// The note whose highlight was tapped on the page.
     var focusedNoteID: UUID?
     /// Set by the root view from the horizontal size class.
@@ -94,6 +105,7 @@ final class AppModel {
         self.tabs = TabStore(context: context, session: session)
         self.assistant = PageAssistant()
         let stored = demo ? nil : UserDefaults.standard.string(forKey: "searchEngine")
+        self.showsSearchSuggestions = demo || !UserDefaults.standard.bool(forKey: "hidesSearchSuggestions")
         self.searchEngine = stored.flatMap { SearchEngine(rawValue: $0) } ?? .duckDuckGo
 
         context.onSessionChange = { [weak self] in self?.scheduleSave() }
@@ -116,7 +128,16 @@ final class AppModel {
         if let index = arguments.firstIndex(of: "-screen"), index + 1 < arguments.count {
             name = arguments[index + 1]
         }
-        if name == "start" { return }
+        if let index = arguments.firstIndex(of: "-url"), index + 1 < arguments.count,
+           let url = URL(string: arguments[index + 1]) {
+            tabs.selected.load(url)
+            return
+        }
+        if name == "start" || name == "typing" {
+            Demo.addSites(to: library)
+            if name == "typing" { beginAddressEditing() }
+            return
+        }
         if name == "blocked" {
             features.blockHost(Demo.blockedURL.host ?? "")
             tabs.selected.load(Demo.blockedURL)
@@ -130,12 +151,59 @@ final class AppModel {
             // No countdown here, so a switch changes as soon as it is tapped.
             features.delaysLoosening = false
             panel = .focus
-        case "tabs": screen = .tabs
+        case "tabs":
+            tabs.newTab(url: nil, isPrivate: false, select: false)
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
+                self?.show(.tabs)
+            }
         default: break
         }
     }
 
+    // MARK: Address bar
+
+    /// What the field holds before anyone types: the address, or the words of a search.
+    func syncAddress() {
+        guard !isEditingAddress else { return }
+        let url = tabs.selected.url
+        addressText = url.map { SearchEngine.terms(in: $0) ?? $0.absoluteString } ?? ""
+        addressEdited = false
+    }
+
+    func beginAddressEditing() {
+        guard !isEditingAddress else { return }
+        syncAddress()
+        if isCompactLayout { panel = nil }
+        tabs.selected.barCollapsed = false
+        isEditingAddress = true
+    }
+
+    func endAddressEditing() {
+        guard isEditingAddress else { return }
+        isEditingAddress = false
+        syncAddress()
+    }
+
+    func commitAddress() {
+        guard let url = AddressParser.destination(for: addressText, search: searchEngine) else { return endAddressEditing() }
+        go(to: url)
+    }
+
+    /// Opens a page in the current tab, from the address bar or the start page.
+    func go(to url: URL) {
+        tabs.selected.load(url)
+        endAddressEditing()
+    }
+
+    func newTab(isPrivate: Bool) {
+        endAddressEditing()
+        screen = nil
+        tabs.newTab(url: nil, isPrivate: isPrivate, select: true)
+    }
+
     func open(_ url: URL, inNewTab: Bool) {
+        endAddressEditing()
         screen = nil
         if inNewTab {
             tabs.newTab(url: url, isPrivate: false, select: true)
@@ -146,7 +214,9 @@ final class AppModel {
 
     /// Shows a full screen. The panel closes first so only one sheet is ever up.
     func show(_ screen: AppScreen) {
+        endAddressEditing()
         if isCompactLayout { panel = nil }
+        if screen == .tabs { tabs.selected.updateSnapshot() }
         self.screen = screen
     }
 
@@ -177,6 +247,7 @@ final class AppModel {
     }
 
     func togglePanel(_ value: Panel) {
+        endAddressEditing()
         panel = (panel == value) ? nil : value
     }
 

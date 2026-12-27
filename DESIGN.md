@@ -5,7 +5,8 @@ An iPhone Duo browser with notes attached to pages, on-device AI, Siri support a
 - iOS 27.1 minimum, Xcode 27.1, Swift 6.2 toolchain, `SWIFT_VERSION: "5.0"` language mode for the app
   (so concurrency slips are warnings), FoldCore in Swift 6 mode.
 - Bundle ID `com.dg21032.foldmark`. License MPL-2.0. Every file taken from Mozilla keeps its header.
-- No analytics, no accounts, no network calls except the pages the person opens.
+- No analytics, no accounts, no network calls except the pages the person opens, their icons,
+  and search suggestions (can be switched off, never in private tabs).
 - AI is Apple's on-device model (`FoundationModels`). No server, no API key.
 
 ## Layout

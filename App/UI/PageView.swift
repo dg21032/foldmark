@@ -8,7 +8,6 @@ struct PageView: View {
 
     var body: some View {
         layers
-            .overlay(alignment: .top) { LoadingLine(tab: tab) }
             .safeAreaInset(edge: .bottom) {
                 if tab.isPicking { PickerBar(tab: tab) }
             }
@@ -26,23 +25,12 @@ struct PageView: View {
             ZStack {
                 WebContainer(webView: tab.webView)
                     .ignoresSafeArea(.container, edges: .bottom)
+                    .ignoresSafeArea(.keyboard)
                     .accessibilityHidden(tab.isReading)
                 if tab.isReading, let article = tab.article {
                     ReaderPage(tab: tab, article: article)
                 }
             }
-        }
-    }
-}
-
-private struct LoadingLine: View {
-    let tab: BrowserTab
-
-    var body: some View {
-        if tab.isLoading {
-            ProgressView(value: min(max(tab.progress, 0), 1))
-                .progressViewStyle(.linear)
-                .accessibilityLabel("Loading")
         }
     }
 }
