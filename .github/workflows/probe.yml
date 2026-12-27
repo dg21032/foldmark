@@ -1,0 +1,19 @@
+name: SDK probe
+on: { push: { branches: [sdk-probe] } }
+permissions: { contents: read }
+jobs:
+  probe:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - run: |
+          sudo xcode-select -s /Applications/Xcode_27.1.app
+          xcodebuild -version; xcrun simctl list devices available | head -40
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path); F=$SDK/System/Library/Frameworks
+          mkdir out
+          for m in FoundationModels AppIntents SwiftUI SwiftUICore _AppIntents_SwiftUI; do
+            f=$(find $SDK/System -path "*$m.framework*" -name 'arm64e-apple-ios.swiftinterface' -o -path "*$m.swiftmodule*" -name 'arm64e-apple-ios.swiftinterface' -path "*$m*" | head -1)
+            echo "$m $f"; [ -n "$f" ] && cp "$f" out/$m.swiftinterface
+          done; ls -la out
+      - uses: actions/upload-artifact@v4
+        with: { name: sdk, path: out, retention-days: 1 }
