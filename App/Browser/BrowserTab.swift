@@ -28,7 +28,7 @@ final class BrowserTab: NSObject, Identifiable {
 
     let id: UUID
     let isPrivate: Bool
-    let webView: WKWebView
+    let webView: PageWebView
 
     private(set) var url: URL? {
         didSet { updateMediaSuspension() }
@@ -87,7 +87,7 @@ final class BrowserTab: NSObject, Identifiable {
         self.isPrivate = isPrivate
         self.context = context
         self.isPopup = isPopup
-        self.webView = WKWebView(frame: .zero, configuration: configuration)
+        self.webView = PageWebView(frame: .zero, configuration: configuration)
         super.init()
 
         controller.add(WeakScriptHandler(tab: self), contentWorld: PageScripts.world, name: PageScripts.handlerName)
@@ -95,6 +95,10 @@ final class BrowserTab: NSObject, Identifiable {
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
         webView.isFindInteractionEnabled = true
+        webView.onSelection = { [weak self] action in
+            guard let self else { return }
+            Task { await AppModel.shared.handleSelection(action, in: self) }
+        }
         #if DEBUG
         webView.isInspectable = true
         #endif

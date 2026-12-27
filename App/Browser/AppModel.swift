@@ -1,15 +1,15 @@
 import FoldCore
 import Foundation
 import Observation
+import UIKit
 
 enum Panel: String, CaseIterable, Identifiable {
-    case notes, assistant, focus
+    case notebook, focus
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .notes: return "Notes"
-        case .assistant: return "Assistant"
-        case .focus: return "Focus"
+        case .notebook: return "Notebook"
+        case .focus: return "Blocking"
         }
     }
 }
@@ -51,6 +51,10 @@ final class AppModel {
     }
     private(set) var editingNoteID: UUID?
     var noteText = ""
+    /// The box at the bottom of the notebook. Here so that folding the phone keeps it.
+    var composerText = ""
+    /// Whether the notebook opens beside the page when the phone opens. Follows the person's last choice.
+    @ObservationIgnored private var keepsNotebookOpen = true
     var noteColor: HighlightColor = .yellow
     private(set) var draftIsPrivate = false
     var screen: AppScreen?
@@ -111,7 +115,7 @@ final class AppModel {
         context.onSessionChange = { [weak self] in self?.scheduleSave() }
         context.onHighlightTapped = { [weak self] noteID in
             self?.focusedNoteID = noteID
-            self?.panel = .notes
+            self?.panel = .notebook
         }
         context.blocker.start()
 
@@ -145,8 +149,14 @@ final class AppModel {
         }
         tabs.selected.load(Demo.sampleURL)
         switch name {
-        case "notes": panel = .notes
-        case "assistant": panel = .assistant
+        case "notes", "notebook": panel = .notebook
+        case "assistant":
+            panel = .notebook
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                guard let self else { return }
+                Notebook(tab: self.tabs.selected).summarize(.brief)
+            }
         case "focus":
             // No countdown here, so a switch changes as soon as it is tapped.
             features.delaysLoosening = false
@@ -248,7 +258,39 @@ final class AppModel {
 
     func togglePanel(_ value: Panel) {
         endAddressEditing()
-        panel = (panel == value) ? nil : value
+        if panel == value { closePanel() } else { panel = value }
+        if value == .notebook && !isCompactLayout { keepsNotebookOpen = panel == .notebook }
+    }
+
+    func closePanel() {
+        if panel == .notebook && !isCompactLayout { keepsNotebookOpen = false }
+        panel = nil
+    }
+
+    /// Open, the notebook sits beside the page. Closed, the page comes first, unless something is being written.
+    func layoutChanged(isCompact: Bool) {
+        isCompactLayout = isCompact
+        if isCompact {
+            if panel == .notebook && composerText.isEmpty { panel = nil }
+        } else if panel == nil && keepsNotebookOpen {
+            panel = .notebook
+        }
+    }
+
+    /// Something chosen from the menu over selected text.
+    func handleSelection(_ action: SelectionAction, in tab: BrowserTab) async {
+        guard let url = tab.url, let anchor = await tab.selectionAnchor(), tab.url == url else { return }
+        switch action {
+        case .highlight where !tab.isPrivate:
+            notes.add(text: "", url: url, title: tab.title, anchor: anchor, color: .yellow)
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        case .highlight, .note:
+            // The editor warns before keeping anything from a private tab.
+            noteDraft = NoteDraft(anchor: anchor, url: url, title: tab.title)
+        case .explain:
+            panel = .notebook
+            Notebook(tab: tab).ask("Explain this passage in plain words: “\(anchor.exact.prefix(400))”")
+        }
     }
 
     func saveNow() {

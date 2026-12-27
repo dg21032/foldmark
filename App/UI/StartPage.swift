@@ -102,7 +102,7 @@ struct StartContent: View {
         let pages = Array(model.notes.pages.prefix(4))
         if !pages.isEmpty && !tab.isPrivate {
             VStack(alignment: .leading, spacing: 14) {
-                heading("Recent notes")
+                heading("From your notebook")
                 VStack(spacing: 0) {
                     ForEach(pages) { page in
                         PageRow(title: page.title, url: page.url) { model.go(to: page.url) }

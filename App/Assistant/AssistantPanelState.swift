@@ -4,7 +4,7 @@ import SwiftUI
 import FoldCore
 
 enum AssistantMode: String, CaseIterable, Identifiable, Sendable {
-    case summary, ask, framing, cleanUp
+    case summary, ask, framing, keyPoints, cleanUp
 
     var id: String { rawValue }
 
@@ -13,6 +13,7 @@ enum AssistantMode: String, CaseIterable, Identifiable, Sendable {
         case .summary: return "Summary"
         case .ask: return "Ask"
         case .framing: return "Framing"
+        case .keyPoints: return "Key points"
         case .cleanUp: return "Clean up"
         }
     }
@@ -31,6 +32,8 @@ struct PageResults {
     var exchanges: [Exchange] = []
     var framing: BiasReport?
     var hideChoices: [PageBlock]?
+    /// Highlights the key points request just added, so they can be taken back together.
+    var added: [UUID] = []
 
     init(url: URL, title: String) {
         self.url = url
@@ -40,7 +43,7 @@ struct PageResults {
 
 @MainActor @Observable
 final class AssistantPanelState {
-    struct Running {
+    struct Running: Equatable {
         var id: Int
         var key: String
         var mode: AssistantMode
@@ -49,7 +52,6 @@ final class AssistantPanelState {
         var partial: String
     }
 
-    var mode: AssistantMode = .summary
     var style: SummaryStyle = .brief
     var pages: [String: PageResults] = [:]
     private(set) var running: Running?

@@ -30,6 +30,7 @@ struct FocusPanel: View {
                 customSection(host)
                 actionSection(host)
             }
+            if host != nil && !paid && tab.verdict == .allow { CleanUpSection(tab: tab) }
             globalSection
         }
         .sheet(item: $pending) { change in

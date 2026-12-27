@@ -32,6 +32,12 @@ struct Exchange: Identifiable, Hashable, Sendable {
     }
 }
 
+/// A passage worth keeping. The quote has been found in the page's own text.
+struct KeyPoint: Hashable, Sendable {
+    var quote: String
+    var note: String
+}
+
 /// How a page words things. Every quote in it has been found in the page's own text.
 struct BiasReport: Hashable, Sendable {
     struct Example: Identifiable, Hashable, Sendable {
@@ -85,6 +91,7 @@ enum AssistantError: LocalizedError {
     case replaced
     case stillLoading
     case tooShort
+    case noKeyPoints
 
     var errorDescription: String? {
         switch self {
@@ -96,6 +103,7 @@ enum AssistantError: LocalizedError {
         case .replaced: return "This was stopped because another request started. Try again."
         case .stillLoading: return "The page hasn't finished loading."
         case .tooShort: return "There isn't enough text on this page to work with."
+        case .noKeyPoints: return "No passages could be matched to the page's text. Try again."
         }
     }
 }

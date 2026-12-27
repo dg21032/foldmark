@@ -91,6 +91,15 @@ final class PageAssistant {
         }
     }
 
+    /// The passages that matter most, in the page's own words, each found in the page's text.
+    func keyPoints(of article: Article) async throws -> [KeyPoint] {
+        try await exclusive { id in
+            if self.demo { return PageAssistant.demoPoints(for: article) }
+            try self.checkReady()
+            return try await self.pickKeyPoints(article, id: id)
+        }
+    }
+
     func blocksToHide(_ request: String, in blocks: [PageBlock]) async throws -> [PageBlock] {
         try await exclusive { _ in
             let candidates = Array(blocks.filter { !PageAssistant.isSubscriptionWall($0) }.prefix(40))
@@ -439,6 +448,49 @@ final class PageAssistant {
             unconfirmed: examples.isEmpty && drafts.contains { !$0.examples.isEmpty })
     }
 
+    // MARK: - Key points
+
+    private func pickKeyPoints(_ article: Article, id: Int) async throws -> [KeyPoint] {
+        let text = article.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !PageAssistant.hasEnoughText(text) { throw AssistantError.tooShort }
+        let instructions = """
+        You mark the passages in a web page that a careful reader would highlight: the main claim, key facts and numbers, \
+        and important caveats. Copy each passage exactly, in the page's own language, and add a short margin note. \
+        \(PageAssistant.languageRule) Pick few passages. Never invent or reword a passage. \(PageAssistant.materialRule)
+        """
+        let base = await characterBudget(instructions: instructions, sample: text) * 2 / 3
+
+        for attempt in 0...2 {
+            let limit = max(400, base >> attempt)
+            do {
+                let parts = Array(TextChunker.chunks(text, maxCharacters: limit).prefix(3))
+                var drafts: [KeyPointDraft] = []
+                for (index, part) in parts.enumerated() {
+                    try Task.checkCancellation()
+                    if parts.count > 1 { report("Reading part \(index + 1) of \(parts.count)", id: id) }
+                    let session = LanguageModelSession(model: model, instructions: instructions)
+                    let prompt = PageAssistant.wrap(part, title: article.title) + "\n\nMark the key passages in this text."
+                    let response = try await session.respond(
+                        to: prompt, generating: KeyPointsDraft.self, options: GenerationOptions(temperature: 0.2))
+                    drafts += response.content.points.prefix(parts.count > 1 ? 3 : 5)
+                }
+                let found = await PageAssistant.confirm(drafts.map { $0.passage }, in: text)
+                try Task.checkCancellation()
+                var seen = Set<String>()
+                let points = drafts.compactMap { draft -> KeyPoint? in
+                    guard let quote = found[draft.passage], seen.insert(quote).inserted else { return nil }
+                    return KeyPoint(quote: quote, note: String(draft.note.prefix(200)))
+                }
+                if points.isEmpty { throw AssistantError.noKeyPoints }
+                return Array(points.prefix(6))
+            } catch {
+                if attempt < 2 && PageAssistant.isTooLong(error) { continue }
+                throw error
+            }
+        }
+        throw AssistantError.badResponse
+    }
+
     // MARK: - Clean up
 
     private func choose(_ request: String, from blocks: [PageBlock]) async throws -> [PageBlock] {
@@ -608,6 +660,15 @@ final class PageAssistant {
         continuation.yield(text)
     }
 
+    private static func demoPoints(for article: Article) -> [KeyPoint] {
+        let index = QuoteIndex(article.text)
+        let samples = [("to keep the Brindle Street library open", "Sample: what was decided"), ("six weeks of public comment", "Sample: how long it took"),
+                       ("The library will stay open late", "Sample: the outcome")]
+        return samples.compactMap { quote, note in
+            index.find(quote).map { KeyPoint(quote: $0, note: note) }
+        }
+    }
+
     private static func demoReport(for article: Article) -> BiasReport {
         var examples: [BiasReport.Example] = []
         let opening = article.text.split(whereSeparator: { $0.isWhitespace }).prefix(6).joined(separator: " ")
@@ -646,6 +707,20 @@ private struct FramingDraft {
     var sourcing: String
     @Guide(description: "Views or groups affected that the text doesn't represent", .maximumCount(4))
     var missingPerspectives: [String]
+}
+
+@Generable
+private struct KeyPointDraft {
+    @Guide(description: "A passage copied exactly from the text, 4 to 30 words")
+    var passage: String
+    @Guide(description: "A margin note of at most 12 words saying why it matters")
+    var note: String
+}
+
+@Generable
+private struct KeyPointsDraft {
+    @Guide(description: "The most important passages, in page order", .maximumCount(5))
+    var points: [KeyPointDraft]
 }
 
 @Generable

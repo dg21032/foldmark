@@ -31,14 +31,19 @@ struct BrowserToolbar: ToolbarContent {
         .visibilityPriority(.high)
         ToolbarSpacer(.flexible, placement: .bottomBar)
         ToolbarItemGroup(placement: .bottomBar) {
-            Button("Notes", systemImage: "note.text") { model.togglePanel(.notes) }
-                .tint(.primary)
-                .accessibilityIdentifier("notes")
-            Button("Assistant", systemImage: "text.bubble") { model.togglePanel(.assistant) }
-                .tint(.primary)
-                .accessibilityIdentifier("assistant")
+            Button("Notebook", systemImage: "note.text") {
+                model.togglePanel(.notebook)
+            }
+            .tint(model.panel == .notebook ? Color("AccentColor") : .primary)
+            .badge(noteCount)
+            .accessibilityValue(noteCount == 1 ? "1 note on this page" : "\(noteCount) notes on this page")
+            .accessibilityIdentifier("notes")
             tabsButton
         }
+    }
+
+    private var noteCount: Int {
+        tab.url.flatMap { PageKey($0) }.map { model.notes.notes(for: $0).count } ?? 0
     }
 
     private var tabsButton: some View {
@@ -68,6 +73,7 @@ struct KeyboardShortcuts: View {
             Button("Back") { model.tabs.selected.goBack() }.keyboardShortcut("[", modifiers: .command)
             Button("Forward") { model.tabs.selected.goForward() }.keyboardShortcut("]", modifiers: .command)
             Button("Reload") { model.tabs.selected.reload() }.keyboardShortcut("r", modifiers: .command)
+            Button("Notebook") { model.togglePanel(.notebook) }.keyboardShortcut("e", modifiers: .command)
             Button("Find") { model.tabs.selected.showFind() }.keyboardShortcut("f", modifiers: .command)
             Button("Reader") { toggleReader() }.keyboardShortcut("r", modifiers: [.command, .shift])
             Button("Bookmark") { toggleBookmark() }.keyboardShortcut("d", modifiers: .command)

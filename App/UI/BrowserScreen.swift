@@ -43,7 +43,7 @@ struct BrowserScreen: View {
                 .onAppear { shownSheet = sheet }
         }
         .onChange(of: isCompact, initial: true) {
-            model.isCompactLayout = isCompact
+            model.layoutChanged(isCompact: isCompact)
         }
         .onChange(of: model.features.revision) {
             for tab in model.tabs.tabs { tab.applyFeatureRules() }
@@ -85,7 +85,7 @@ struct BrowserScreen: View {
     }
 
     @ViewBuilder private var content: some View {
-        if !isCompact, let panel = model.panel {
+        if !isCompact, let panel = model.panel, model.tabs.selected.url != nil {
             ArrangementView {
                 PageView(tab: model.tabs.selected)
                     .splitArrangementLayoutRatio(0.62)
@@ -173,15 +173,28 @@ struct PanelView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text(panel.title).font(.headline).accessibilityAddTraits(.isHeader)
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(panel.title).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                    if let host = model.tabs.selected.url?.shownHost {
+                        Text(host).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
                 Spacer()
-                Button("Close", systemImage: "xmark") { model.panel = nil }
+                if panel == .notebook {
+                    Button("All notes", systemImage: "books.vertical") { model.show(.allNotes) }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.plain)
+                        .frame(width: 44, height: 44)
+                }
+                Button("Close", systemImage: "xmark") { model.closePanel() }
                     .labelStyle(.iconOnly)
-                    .frame(minWidth: 44, minHeight: 44)
+                    .buttonStyle(.plain)
+                    .frame(width: 44, height: 44)
             }
-            .padding(.horizontal)
-            .padding(.top, 8)
+            .padding(.leading, 20)
+            .padding(.trailing, 8)
+            .padding(.top, 12)
             panelBody
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -190,8 +203,7 @@ struct PanelView: View {
     @ViewBuilder private var panelBody: some View {
         let tab = model.tabs.selected
         switch panel {
-        case .notes: NotesPanel(tab: tab).id(tab.id)
-        case .assistant: AssistantView(tab: tab).id(tab.id)
+        case .notebook: NotebookView(tab: tab).id(tab.id)
         case .focus: FocusPanel(tab: tab).id(tab.id)
         }
     }

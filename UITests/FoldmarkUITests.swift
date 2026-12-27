@@ -89,28 +89,52 @@ final class FoldmarkUITests: XCTestCase {
         XCTAssertTrue(element("address").waitForExistence(timeout: 5), "Scrolling up should bring the bar back")
     }
 
+    /// Writing happens in the notebook itself, with no form in between.
     func testAddedNoteIsListed() throws {
         launch(screen: "notes")
-        let addNote = element("addNote")
-        XCTAssertTrue(addNote.waitForExistence(timeout: 10), "The notes panel should have an Add note button")
-        addNote.tap()
-
+        let composer = element("composer")
+        XCTAssertTrue(composer.waitForExistence(timeout: 10), "The notebook should have a box to write in")
+        composer.tap()
         let text = "Check the second source"
-        let noteText = element("noteText")
-        XCTAssertTrue(noteText.waitForExistence(timeout: 5), "Adding a note should show the note text field")
-        noteText.tap()
-        noteText.typeText(text)
+        composer.typeText(text)
+        save("notebook-typing")
+        element("composerSave").tap()
+        let listed = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        XCTAssertTrue(listed.waitForExistence(timeout: 5), "The saved note should appear in the notebook")
+    }
 
-        element("saveNote").tap()
+    /// Key points become highlights on the page and cards in the notebook, and can be undone together.
+    func testKeyPointsBecomeHighlights() throws {
+        launch(screen: "notes")
+        let button = element("keyPoints")
+        XCTAssertTrue(button.waitForExistence(timeout: 10))
+        button.tap()
+        let undo = app.buttons["Undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 20), "Highlights should be added, with an undo")
+        sleep(1)
+        save("key-points")
+        undo.tap()
+        XCTAssertTrue(undo.waitForNonExistence(timeout: 5))
+    }
 
-        let listed = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
-        XCTAssertTrue(listed.waitForExistence(timeout: 5), "The saved note should appear in the list")
+    /// Selecting text on the page offers Foldmark's own actions.
+    func testSelectionMenuOffersHighlight() throws {
+        launch(screen: "page")
+        let words = app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS 'six weeks'")).firstMatch
+        XCTAssertTrue(words.waitForExistence(timeout: 15))
+        sleep(2)
+        words.press(forDuration: 1.3)
+        let highlight = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Highlight'")).firstMatch
+        let found = highlight.waitForExistence(timeout: 6)
+        save("selection-menu")
+        XCTAssertTrue(found, "The selection menu should offer Highlight")
     }
 
     func testFocusPanelTogglesABan() throws {
         launch(screen: "focus")
         let firstSwitch = app.switches.firstMatch
-        XCTAssertTrue(firstSwitch.waitForExistence(timeout: 10), "The focus panel should list bans as switches")
+        if !firstSwitch.waitForExistence(timeout: 10) { app.swipeUp() }
+        XCTAssertTrue(firstSwitch.waitForExistence(timeout: 5), "The focus panel should list bans as switches")
         let before = String(describing: firstSwitch.value)
         // The middle of the row is its label, so tap the switch itself.
         firstSwitch.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
@@ -147,10 +171,10 @@ final class FoldmarkUITests: XCTestCase {
             save("wide-\(screen)")
         }
         launch(screen: "notes")
-        let addNote = element("addNote")
-        guard addNote.waitForExistence(timeout: 15) else { return XCTFail("The notes panel should be open") }
+        let composer = element("composer")
+        guard composer.waitForExistence(timeout: 15) else { return XCTFail("The notebook should be open") }
         try XCTSkipIf(app.windows.firstMatch.horizontalSizeClass != .regular, "Not a wide layout")
         XCTAssertTrue(app.webViews.firstMatch.isHittable, "The page should stay usable beside the panel")
-        XCTAssertGreaterThan(addNote.frame.minX, app.webViews.firstMatch.frame.midX, "The panel should be beside the page")
+        XCTAssertGreaterThan(composer.frame.minX, app.webViews.firstMatch.frame.midX, "The notebook should be beside the page")
     }
 }
