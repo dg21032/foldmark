@@ -14,4 +14,4 @@ jobs:
         with: { node-version: 22 }
       - working-directory: web
         env: { PEEK: 1 }
-        run: npm ci && npx playwright install --with-deps webkit > /dev/null && node live/topics.mjs
+        run: npm ci && npx playwright install --with-deps webkit > /dev/null && node live/topics.mjs https://en.wikipedia.org/wiki/Barn_owl https://en.wikipedia.org/wiki/Sourdough "https://en.wikipedia.org/wiki/Swift_(programming_language)"
