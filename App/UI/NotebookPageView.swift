@@ -74,8 +74,11 @@ struct NotebookPageView<Top: View>: View {
 
     private func jump(to id: String, _ reader: ScrollViewProxy) {
         withAnimation(.snappy) { app.notes.setCollapsed([id], false, for: key) }
-        go(to: id, reader)
+        go(to: anchor(id), reader)
     }
+
+    /// The buttons in the row above already go by the plain id.
+    private func anchor(_ id: String) -> String { "section-" + id }
 
     /// Waits a moment, since a section that was shut has to lay out first.
     private func go<ID: Hashable & Sendable>(to id: ID, _ reader: ScrollViewProxy) {
@@ -156,7 +159,7 @@ struct NotebookPageView<Top: View>: View {
     @ViewBuilder private func section(_ part: NotebookPart, reader: ScrollViewProxy) -> some View {
         let shut = matching == nil && record.collapsed.contains(part.id)
         header(part, shut: shut)
-            .id(part.id)
+            .id(anchor(part.id))
             .dropDestination(for: String.self) { items, _ in drop(items, in: part) }
         if !shut {
             if part.notes.isEmpty {

@@ -10,8 +10,9 @@ we do not run any servers for it.
   never happens in private tabs. Suggestion requests carry no cookies.
 - **Notes, history and bookmarks.** These are stored on your iPhone. Deleting them in the app deletes them from
   the phone.
-- **Assistant.** Summaries, answers and bias reports use Apple's on-device model. The text of the page stays on
-  your phone.
+- **Assistant.** Summaries, answers and bias checks use Apple's on-device model. The text of the page stays on
+  your phone. The results are saved with your notes on your iPhone, except in private tabs. You can switch
+  that off in settings, and delete any of them like a note.
 - **Blocking.** Content blocking and ad rules are bundled with the app. They run on your phone.
 
 Questions about this policy can go to the repository's issue tracker.

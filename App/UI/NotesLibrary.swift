@@ -2,7 +2,8 @@ import FoldCore
 import SwiftUI
 
 /// The whole notebook: pages in folders on one side, the page's notes on the other.
-/// Closed, the two become one list that opens into the other.
+/// Closed, the list opens into the page. Not a `NavigationSplitView`: that covers one side with the other
+/// when both are asked to be half, and here they should meet on the fold.
 struct NotesLibrary: View {
     /// What to narrow the notebook down to, besides words.
     enum Only: String, CaseIterable, Identifiable {
@@ -27,15 +28,16 @@ struct NotesLibrary: View {
     }
 
     @Environment(AppModel.self) private var model
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var only: Only?
     @State private var color: HighlightColor?
     @State private var naming = false
     @State private var renaming: NoteFolder?
     @State private var name = ""
     @State private var removing: NotedPage?
-    @State private var columns = NavigationSplitViewVisibility.all
     @State private var window = CGSize.zero
 
+    private var isWide: Bool { sizeClass == .regular }
     private var query: String { model.notebookQuery.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var isFiltering: Bool { !query.isEmpty || only != nil || color != nil }
 
@@ -55,18 +57,26 @@ struct NotesLibrary: View {
         let pages = model.notes.pages.filter { page in
             matching.map { found in page.notes.contains { found.contains($0.id) } } ?? true
         }
-        return NavigationSplitView(columnVisibility: $columns) {
-            list(groups(of: pages), matching: matching)
-                .navigationTitle("Notebook")
-                .toolbarTitleDisplayMode(.inline)
-                .searchable(text: $model.notebookQuery, prompt: "Search notes and #tags")
-                .toolbar { listItems(pages, matching) }
-                // Open and wide, the two sides meet on the fold.
-                .navigationSplitViewColumnWidth(window.width > window.height ? window.width / 2 : 290)
-        } detail: {
-            detail(matching)
+        let sidebar = list(groups(of: pages), matching: matching)
+            .navigationTitle("Notebook")
+            .toolbarTitleDisplayMode(.inline)
+            .searchable(text: $model.notebookQuery, prompt: "Search notes and #tags")
+            .toolbar { listItems(pages, matching) }
+        return Group {
+            if isWide {
+                HStack(spacing: 0) {
+                    NavigationStack { sidebar }
+                        .toolbarVerticalBehavior(.disabled) // the column at the edge belongs to the page
+                        .frame(width: window.width > window.height ? window.width / 2 : max(290, window.width * 0.42))
+                    Divider().ignoresSafeArea()
+                    NavigationStack { detail(matching) }
+                }
+            } else {
+                NavigationStack {
+                    sidebar.navigationDestination(item: $model.notebookPage) { _ in detail(matching) }
+                }
+            }
         }
-        .navigationSplitViewStyle(.balanced)
         .background {
             Color.clear.onGeometryChange(for: CGSize.self) { $0.size } action: { window = $0 }.ignoresSafeArea()
         }
@@ -107,9 +117,12 @@ struct NotesLibrary: View {
     }
 
     private func list(_ groups: [FolderGroup], matching: Set<UUID>?) -> some View {
-        @Bindable var model = model
-        return List(selection: $model.notebookPage) {
-            if !model.notes.tags.isEmpty { tags.listRowSeparator(.hidden) }
+        List {
+            if !model.notes.tags.isEmpty {
+                tags.listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 4, leading: isWide ? 16 : 0, bottom: 4, trailing: 0))
+            }
             if groups.allSatisfy({ $0.pages.isEmpty }) {
                 Text(isFiltering ? "No matching notes." : "Highlight or write something on a page and it shows up here.")
                     .foregroundStyle(.secondary)
@@ -118,7 +131,16 @@ struct NotesLibrary: View {
             ForEach(groups) { group in
                 Section(isExpanded: open(group)) {
                     ForEach(group.pages) { page in
-                        NavigationLink(value: page.key) { row(page, matching: matching) }
+                        let chosen = isWide && model.notebookPage == page.key
+                        Button { model.notebookPage = page.key } label: {
+                            row(page, matching: matching)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(chosen ? [.isSelected] : [])
+                            .listRowBackground(chosen ? AnyView(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(Color.primary.opacity(0.09)).padding(.horizontal, 8)) : nil)
                             .contextMenu { pageMenu(page) }
                             .swipeActions {
                                 Button("Delete", systemImage: "trash", role: .destructive) { removing = page }
@@ -131,6 +153,7 @@ struct NotesLibrary: View {
             }
         }
         .listStyle(.sidebar)
+        .scrollContentBackground(isWide ? .hidden : .automatic)
     }
 
     /// Folders stay as they were left. While searching, everything is open.

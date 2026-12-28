@@ -92,6 +92,7 @@ final class NotebookTests: XCTestCase {
         launch("sections")
         let arrange = element("arrange")
         XCTAssertTrue(arrange.waitForExistence(timeout: 15))
+        sleep(3) // the page is still opening
         arrange.tap()
         app.buttons["New section"].firstMatch.tap()
         let name = app.alerts.textFields.firstMatch
