@@ -37,7 +37,16 @@ struct BrowserToolbar: ToolbarContent {
                 panelButton("Library", "book", .library)
             }
         }
-        ToolbarOverflowMenu { AppMenuItems() }
+        if isCompact {
+            ToolbarOverflowMenu { AppMenuItems() }
+        } else {
+            // The system keeps its overflow in the top bar, which the tabs replace when the phone is open.
+            ToolbarItem(placement: .bottomBar) {
+                Menu("Settings and more", systemImage: "gearshape") { AppMenuItems() }
+                    .tint(.primary)
+                    .accessibilityIdentifier("appMenu")
+            }
+        }
     }
 
     private var notebookButton: some View {

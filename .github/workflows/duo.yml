@@ -1,7 +1,7 @@
 name: Duo
-# The app on an iPhone Duo simulator that is really opened, turned and folded.
+# All app tests, on one Mac: an iPhone Duo simulator that is really opened, turned, folded and closed.
 on:
-  push: { branches: [main, 'duo-*'] }
+  push: { branches: ['duo-*'] }
   workflow_dispatch:
 permissions: { contents: read }
 concurrency:
@@ -10,7 +10,7 @@ concurrency:
 jobs:
   open:
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 75
     permissions: { contents: read } # it runs someone else's script
     env: { BUNDLE_ID: com.dg21032.foldmark, TEAM_ID: "" }
     steps:
@@ -73,10 +73,14 @@ jobs:
           run -only-testing:FoldmarkUITests/OpenPhoneTests/testNothingOverlapsTheButtons -only-testing:FoldmarkUITests/OpenPhoneTests/testTabStripAndPanels \
             -only-testing:FoldmarkUITests/OpenPhoneTests/testNotebookMeetsTheFold
           kill $camera || true
+          xcrun simctl launch "$HINGE_DEVICE" "$BUNDLE_ID" -demo; sleep 3
+          tools/hinge/bin/hinge orient portrait; tools/hinge/bin/hinge close --wait || sleep 5
+          tools/hinge/bin/hinge posture
+          run -only-testing:FoldmarkUITests/FoldmarkUITests
           [ -z "$failed" ]
       - if: always()
         run: |
-          mkdir -p shots; true
+          mkdir -p shots; for f in /tmp/foldmark-shots/*.png; do cp "$f" "shots/closed-$(basename "$f")" || true; done
           sips -Z 1300 shots/*.png >/dev/null
       - if: always()
         uses: actions/upload-artifact@v4

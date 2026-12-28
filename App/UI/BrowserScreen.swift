@@ -38,13 +38,15 @@ struct BrowserScreen: View {
             .toolbar { bars }
         }
         .background {
-            Color.clear.ignoresSafeArea()
+            // Measured inside `ignoresSafeArea`, so this is the whole window, keyboard or not.
+            Color.clear
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { window = $0 }
                 .onGeometryChange(for: ClosedRange<CGFloat>?.self) { space in
                     space.reservedRegions(kind: .division)
                         .first { $0.isActive && $0.frame.height > $0.frame.width }
                         .map { $0.frame.minX...$0.frame.maxX }
                 } action: { model.activeFold = $0 }
+                .ignoresSafeArea()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             // Only for the page's own fields. The address bar must never vanish from under its keyboard.
