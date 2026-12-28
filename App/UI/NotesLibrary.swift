@@ -462,7 +462,8 @@ struct NotesLibrary: View {
         ZStack {
             Color.black.opacity(0.25)
                 .ignoresSafeArea()
-                .onTapGesture { stopNaming() }
+                .contentShape(Rectangle())
+                .onTapGesture {} // a stray tap must not throw the name away
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 14) {
                 Text(naming.title).font(.headline)
