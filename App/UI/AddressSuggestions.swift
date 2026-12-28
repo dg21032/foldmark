@@ -35,6 +35,7 @@ struct AddressSuggestions: View {
                 }
             }
             .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
             openTabs
             notes
             pages
@@ -74,6 +75,7 @@ struct AddressSuggestions: View {
                 }
             }
             .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
         }
     }
 
@@ -96,6 +98,7 @@ struct AddressSuggestions: View {
                 }
             }
             .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
         }
     }
 
@@ -108,6 +111,7 @@ struct AddressSuggestions: View {
                 }
             }
             .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
         }
     }
 

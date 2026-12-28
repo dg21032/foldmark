@@ -227,7 +227,8 @@ private struct BarSurface: ViewModifier {
 
     @ViewBuilder func body(content: Content) -> some View {
         if floating {
-            content.glassEffect(.regular.interactive(), in: .capsule)
+            // Backed, so the address stays readable over any page, light or dark.
+            content.background(Chrome.raised.opacity(0.72), in: Capsule()).glassEffect(.regular.interactive(), in: .capsule)
         } else {
             content.background(Chrome.raised, in: Capsule())
         }
@@ -302,7 +303,7 @@ struct PageMenu: View {
         ControlGroup {
             Button("Smaller", systemImage: "textformat.size.smaller") { model.stepZoom(-1) }
             Button("\(Int((Look.shared.zoom(for: tab.url) * 100).rounded()))%") { model.stepZoom(0) }
-                .accessibilityLabel("Reset page size")
+                .accessibilityLabel("Reset text size")
             Button("Larger", systemImage: "textformat.size.larger") { model.stepZoom(1) }
         }
         .menuActionDismissBehavior(.disabled)

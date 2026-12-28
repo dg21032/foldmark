@@ -79,15 +79,16 @@ struct NotebookView: View {
     /// All of them in view when they fit; otherwise they scroll, inside the panel only.
     private var actions: some View {
         ViewThatFits(in: .horizontal) {
-            chips
-            ScrollView(.horizontal, showsIndicators: false) { chips }.clipped()
+            chips(tight: false)
+            chips(tight: true)
+            ScrollView(.horizontal, showsIndicators: false) { chips(tight: true) }.clipped()
         }
         .buttonStyle(.plain)
         .disabled(!ready || running != nil)
     }
 
-    private var chips: some View {
-        HStack(spacing: 8) {
+    private func chips(tight: Bool) -> some View {
+        HStack(spacing: tight ? 6 : 8) {
             chip("Key points", "highlighter", id: "keyPoints") { notebook.highlightKeyPoints() }
                 .disabled(tab.isPrivate)
             Menu {
@@ -102,6 +103,7 @@ struct NotebookView: View {
             .accessibilityIdentifier("summarize")
             chip("Bias check", "text.magnifyingglass", id: "framing") { notebook.checkFraming() }
         }
+        .labelStyle(ChipStyle(tight: tight))
         .fixedSize()
     }
 
@@ -244,7 +246,7 @@ struct NotebookView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(.background)
+        .background(Color(uiColor: .systemBackground), ignoresSafeAreaEdges: .bottom)
         .animation(.snappy(duration: 0.2), value: writing)
     }
 
@@ -270,11 +272,22 @@ private struct ChipLabel: View {
 
     var body: some View {
         Label(title, systemImage: symbol)
-            .font(.subheadline.weight(.medium))
-            .padding(.horizontal, 12)
             .frame(height: 36)
             .background(Color.primary.opacity(0.07), in: Capsule())
             .contentShape(Capsule())
+    }
+}
+
+private struct ChipStyle: LabelStyle {
+    let tight: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: tight ? 5 : 7) {
+            configuration.icon
+            configuration.title
+        }
+        .font((tight ? Font.footnote : .subheadline).weight(.medium))
+        .padding(.horizontal, tight ? 10 : 12)
     }
 }
 

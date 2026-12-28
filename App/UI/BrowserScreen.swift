@@ -12,13 +12,14 @@ struct BrowserScreen: View {
 
     @State private var keyboardShown = false
     @State private var window = CGSize.zero
+    @State private var statusHeight: CGFloat = 0
 
     private var isCompact: Bool { sizeClass != .regular }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                if !isCompact { TopChrome(tab: model.tabs.selected) }
+                if !isCompact { TopChrome(tab: model.tabs.selected, statusHeight: statusHeight).zIndex(1) }
                 content
                     .accessibilityHidden(model.isEditingAddress)
                     .overlay {
@@ -29,9 +30,15 @@ struct BrowserScreen: View {
                     .animation(.easeOut(duration: 0.18), value: model.isEditingAddress)
                     .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
             }
+            .background {
+                GeometryReader { space in
+                    Color.clear.onChange(of: space.frame(in: .global).minY, initial: true) { _, top in statusHeight = top }
+                }
+            }
             // One frame around the page. The Duo's column of buttons and status sits on it too.
             .background(Chrome.frame(isPrivate: model.tabs.selected.isPrivate).ignoresSafeArea())
             .toolbarTitleDisplayMode(.inline)
+            .toolbarVisibility(isCompact ? .automatic : .hidden, for: .navigationBar)
             .toolbar { bars }
         }
         .background {
@@ -96,7 +103,10 @@ struct BrowserScreen: View {
         SplitPane(window: window, showsSide: sidePanel != nil) {
             PageView(tab: model.tabs.selected)
         } side: {
-            if let sidePanel { PanelView(panel: sidePanel).modifier(Paper()) }
+            if let sidePanel { PanelView(panel: sidePanel)
+                    // The system's buttons reach a little above their own space when they lie along the bottom.
+                    .padding(.bottom, window.height > window.width ? 12 : 0)
+                    .modifier(Paper()) }
         }
     }
 

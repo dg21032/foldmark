@@ -116,10 +116,14 @@ private struct StripTab: View {
 /// The open phone's frame: tabs, then back, forward and the address.
 struct TopChrome: View {
     let tab: BrowserTab
+    /// Space above for the clock when the open phone stands tall. The tabs share that row.
+    let statusHeight: CGFloat
+
+    private var sharesRow: Bool { Look.shared.showsTabStrip && statusHeight > 60 }
 
     var body: some View {
         VStack(spacing: 4) {
-            if Look.shared.showsTabStrip { TabStrip() }
+            if Look.shared.showsTabStrip { TabStrip().padding(.trailing, sharesRow ? 122 : 0) }
             HStack(spacing: 4) {
                 arrow("Back", "chevron.backward", enabled: tab.canGoBack, id: "back") { tab.goBack() }
                 arrow("Forward", "chevron.forward", enabled: tab.canGoForward, id: "forward") { tab.goForward() }
@@ -127,7 +131,7 @@ struct TopChrome: View {
             }
         }
         .padding(.horizontal, 12)
-        .padding(.top, 4)
+        .padding(.top, sharesRow ? 24 - statusHeight : 4)
         .padding(.bottom, 8)
     }
 

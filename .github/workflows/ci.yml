@@ -1,7 +1,7 @@
 name: CI
 # Runs on pushes to main and on pull requests. Free runners only: the repository is public.
 on:
-  push: { branches: [main, 'duo-*'] }
+  push: { branches: [main] }
   pull_request:
   workflow_dispatch:
 permissions: { contents: read }
@@ -60,30 +60,6 @@ jobs:
           id=$(xcrun simctl list devices available | grep -m1 'iPhone Duo' | grep -oE '[0-9A-F-]{36}')
           echo "SIM_ID=$id" >> "$GITHUB_ENV"
           xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b
-      - name: Screenshots of the demo screens
-        run: |
-          mkdir -p shots
-          xcrun simctl install "$SIM_ID" build/Build/Products/Debug-iphonesimulator/Foldmark.app
-          for screen in start typing page notes assistant focus library personalize blocked tabs; do
-            xcrun simctl launch --terminate-running-process "$SIM_ID" "$BUNDLE_ID" -demo -screen "$screen"
-            sleep 8
-            for display in 1 3; do # the outer and inner displays; only one is lit
-              xcrun simctl io "$SIM_ID" screenshot --display=$display "shots/$screen-$display.png" || true
-            done
-          done
-      - name: Real websites
-        run: |
-          shoot() {
-            xcrun simctl launch --terminate-running-process "$SIM_ID" "$BUNDLE_ID" -demo -url "$2"
-            sleep 20
-            xcrun simctl io "$SIM_ID" screenshot --display=1 "shots/live-$1.png" || true
-          }
-          shoot wikipedia https://en.wikipedia.org/wiki/Sourdough
-          shoot youtube https://m.youtube.com/
-          shoot news https://www.bbc.com/news
-          xcrun simctl ui "$SIM_ID" appearance dark
-          shoot dark https://en.wikipedia.org/wiki/Bread
-          xcrun simctl ui "$SIM_ID" appearance light
       - name: Tap through the app
         timeout-minutes: 35
         run: |

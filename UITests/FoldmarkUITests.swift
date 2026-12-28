@@ -231,6 +231,6 @@ final class FoldmarkUITests: XCTestCase {
         larger.tap()
         sleep(1)
         save("larger-page")
-        XCTAssertTrue(app.buttons["Reset page size"].exists || app.buttons["125%"].exists, "The menu should show the new size")
+        XCTAssertTrue(app.buttons["Reset text size"].exists || app.buttons["125%"].exists, "The menu should show the new size")
     }
 }

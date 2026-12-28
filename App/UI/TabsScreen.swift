@@ -103,16 +103,16 @@ private struct TabCard: View {
     private var preview: some View {
         Color(uiColor: .secondarySystemBackground)
             .aspectRatio(0.82, contentMode: .fit)
-            .overlay(alignment: .top) {
+            .overlay(alignment: .topLeading) {
                 if let image = tab.snapshot, tab.url != nil {
                     Image(uiImage: image).resizable().scaledToFill()
                 } else if tab.url != nil {
-                    SiteIcon(url: tab.url, size: 48).frame(maxHeight: .infinity)
+                    SiteIcon(url: tab.url, size: 48).frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     Image(systemName: "star")
                         .font(.title)
                         .foregroundStyle(.tertiary)
-                        .frame(maxHeight: .infinity)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))

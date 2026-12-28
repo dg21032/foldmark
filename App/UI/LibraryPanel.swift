@@ -57,9 +57,11 @@ struct LibraryList: View {
                 TextField(part == .history ? "Search history" : "Search favorites", text: $query)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                if part == .history && !model.library.history.isEmpty { clearMenu }
+                if part == .history && !model.library.history.isEmpty { clearMenu.padding(.trailing, 4) }
             }
             .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 7, leading: 16, bottom: 7, trailing: 16))
             if part == .history { history } else { favorites }
         }
         .listStyle(.plain)
@@ -98,6 +100,8 @@ struct LibraryList: View {
         if days.isEmpty {
             Text(wanted.isEmpty ? "Pages you visit show up here." : "Nothing found.").foregroundStyle(.secondary)
                 .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 7, leading: 16, bottom: 7, trailing: 16))
         }
         ForEach(days) { day in
             Section(day.id.formatted(date: .abbreviated, time: .omitted)) {
@@ -114,6 +118,8 @@ struct LibraryList: View {
                 }
             }
             .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 7, leading: 16, bottom: 7, trailing: 16))
         }
     }
 
@@ -130,6 +136,8 @@ struct LibraryList: View {
             Text(wanted.isEmpty ? "Tap the star in a page's menu to keep it here." : "Nothing found.")
                 .foregroundStyle(.secondary)
                 .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 7, leading: 16, bottom: 7, trailing: 16))
         }
         ForEach(shown) { page in
             PageRow(title: page.title, url: page.url) { open(page.url) }
@@ -147,6 +155,8 @@ struct LibraryList: View {
                     }
                 }
                 .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 7, leading: 16, bottom: 7, trailing: 16))
         }
         .onMove(perform: wanted.isEmpty ? { model.library.moveBookmarks(from: $0, to: $1) } : nil)
     }

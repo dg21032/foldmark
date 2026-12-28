@@ -33,7 +33,6 @@ final class BrowserTab: NSObject, Identifiable {
     private(set) var url: URL? {
         didSet {
             updateMediaSuspension()
-            if oldValue?.shownHost != url?.shownHost { applyZoom() }
         }
     }
     var title: String = ""
@@ -79,6 +78,7 @@ final class BrowserTab: NSObject, Identifiable {
     @ObservationIgnored private var paidPages: Set<PageKey> = []
     @ObservationIgnored private var mediaSuspended = false
     @ObservationIgnored private var reader: ReaderHost?
+    @ObservationIgnored private var textZoom: Double = 1
     @ObservationIgnored private var scrollAnchor: CGFloat = 0
 
     init(id: UUID, isPrivate: Bool, configuration: WKWebViewConfiguration,
@@ -169,8 +169,16 @@ final class BrowserTab: NSObject, Identifiable {
     }
 
     func applyZoom() {
+        // Resizes the words and lets the page wrap again. WebKit's own page zoom pushes them off the edge.
         let wanted = Look.shared.zoom(for: url)
-        if webView.pageZoom != wanted { webView.pageZoom = wanted }
+        guard wanted != 1 || textZoom != 1 else { return }
+        textZoom = wanted
+        fire("""
+            const root = document.documentElement;
+            if (!root) return;
+            if (size === 100) root.style.removeProperty('-webkit-text-size-adjust');
+            else root.style.setProperty('-webkit-text-size-adjust', size + '%', 'important');
+            """, ["size": Int((wanted * 100).rounded())])
     }
 
     func updateSnapshot() {
@@ -850,6 +858,7 @@ extension BrowserTab: WKNavigationDelegate {
         committedURL = current
         url = current
         title = webView.title ?? ""
+        applyZoom()
         updateHistoryState()
         context.onSessionChange()
         if !enforceVerdict(current) {
