@@ -1,0 +1,97 @@
+name: Duo
+# The app on an iPhone Duo simulator that is really opened, turned and folded.
+on:
+  push: { branches: [main, 'duo-*'] }
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency:
+  group: duo-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  open:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    permissions: { contents: read } # it runs someone else's script
+    env: { BUNDLE_ID: com.dg21032.foldmark, TEAM_ID: "" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version
+      # Apple has no command for folding the simulator. This is a small script, fixed to a reviewed version.
+      - uses: actions/checkout@v4
+        with: { repository: artemnovichkov/hinge, ref: 8dd901d7042e2235d94ec0476f027571147d4c10, path: tools/hinge, persist-credentials: false }
+      - run: (brew install xcodegen || (sleep 30; brew install xcodegen)) && xcodegen
+      - name: Build the app and its tests
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project Foldmark.xcodeproj -scheme Foldmark -derivedDataPath build \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log > /dev/null \
+            || { grep -E "error:|error :" build.log | sort -u | head -150; tail -30 build.log; exit 1; }
+          grep -E "warning:" build.log | grep -E "App/|FoldCore/" | sort -u | head -40 || true
+      - name: Start and open the phone
+        run: |
+          id=$(xcrun simctl list devices available | grep 'iPhone Duo' | tail -1 | grep -oE '[0-9A-F-]{36}')
+          echo "HINGE_DEVICE=$id" >> "$GITHUB_ENV"
+          export HINGE_DEVICE=$id
+          xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b
+          xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/Foldmark.app
+          xcrun simctl launch "$id" "$BUNDLE_ID" -demo; sleep 8
+          tools/hinge/bin/hinge open --wait
+      - name: Screenshots closed, open, turned and folded
+        run: |
+          mkdir -p shots
+          hinge() { tools/hinge/bin/hinge "$@"; }
+          show() { xcrun simctl launch --terminate-running-process "$HINGE_DEVICE" "$BUNDLE_ID" -demo "$@"; }
+          # Hinge's names are for the closed phone: "portrait" opens like a book, so the inside is wide.
+          for pose in "book portrait" "upright landscape-left"; do
+            set -- $pose
+            hinge orient "$2"; sleep 2; hinge posture
+            for screen in start typing page notes assistant focus blocked tabs; do
+              show -screen "$screen"; sleep 7; hinge screenshot "shots/$1-$screen.png"
+            done
+            show -url https://en.wikipedia.org/wiki/Sourdough; sleep 18; hinge screenshot "shots/$1-live.png"
+          done
+          hinge orient portrait; sleep 2
+          xcrun simctl ui "$HINGE_DEVICE" appearance dark
+          for screen in start page notes; do show -screen "$screen"; sleep 7; hinge screenshot "shots/book-dark-$screen.png"; done
+          xcrun simctl ui "$HINGE_DEVICE" appearance light
+          # Folding while something is open must keep it.
+          show -screen notes; sleep 7; hinge 100; sleep 3; hinge screenshot shots/fold-1-half.png
+          hinge close --wait || true; sleep 3; hinge screenshot shots/fold-2-closed.png
+          hinge open --wait; sleep 3; hinge screenshot shots/fold-3-open.png
+      - name: Tap through the open phone
+        if: success() || failure()
+        run: |
+          set -o pipefail
+          for pose in portrait landscape-left; do
+            tools/hinge/bin/hinge orient $pose; sleep 2
+            TEST_RUNNER_POSE=$pose xcodebuild test-without-building -project Foldmark.xcodeproj -scheme Foldmark -derivedDataPath build \
+              -destination "id=$HINGE_DEVICE" -only-testing:FoldmarkUITests/OpenPhoneTests \
+              CODE_SIGNING_ALLOWED=NO 2>&1 | tee test.log | grep -E "Test Case|error:|Executed|FAILED|SUCCEEDED" || failed=1
+            tools/hinge/bin/hinge posture
+          done
+          [ -z "$failed" ]
+      - if: always()
+        run: |
+          mkdir -p shots; cp /tmp/foldmark-shots/*.png shots/ || true
+          sips -Z 1600 shots/*.png >/dev/null
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: shots-open, path: shots }
+  save:
+    if: always()
+    needs: open
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: shots-open, path: shots }
+      - run: |
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git checkout -q --orphan screenshots-open
+          git rm -rfq --cached .
+          git add -f shots
+          git commit -qm "Screenshots of ${GITHUB_SHA::7}"
+          git push -qf origin screenshots-open
