@@ -36,6 +36,7 @@ struct AddressSuggestions: View {
             }
             .listRowSeparator(.hidden)
             openTabs
+            notes
             pages
         }
         .listStyle(.plain)
@@ -69,6 +70,28 @@ struct AddressSuggestions: View {
                             model.tabs.select(other.id)
                         }
                     }
+                }
+            }
+            .listRowSeparator(.hidden)
+        }
+    }
+
+    /// What you wrote or highlighted, wherever it was.
+    @ViewBuilder private var notes: some View {
+        let found = tab.isPrivate ? [] : Array(model.notes.search(query).prefix(3))
+        if !found.isEmpty {
+            Section("Notebook") {
+                ForEach(found) { note in
+                    Button {
+                        model.go(to: note.pageURL)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            NoteSummary(note: note)
+                            Text(note.pageTitle).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                                .padding(.leading, 16)
+                        }
+                    }
+                    .buttonStyle(.plain)
                 }
             }
             .listRowSeparator(.hidden)

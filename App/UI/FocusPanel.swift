@@ -101,7 +101,7 @@ struct FocusPanel: View {
                 Button("Show hidden parts for now", systemImage: "eye") { pause(host) }
             }
         } header: {
-            Text(host)
+            Text("This site")
         } footer: {
             if paid { Text("Your own hiding is off on subscriber pages.") }
         }

@@ -303,9 +303,10 @@ final class AppModel {
 
     /// Open, the notebook sits beside the page. Closed, the page comes first, unless something is being written.
     func layoutChanged(isCompact: Bool) {
+        let folded = isCompact && !isCompactLayout
         isCompactLayout = isCompact
         if isCompact {
-            if panel == .notebook && composerText.isEmpty { panel = nil }
+            if folded && panel == .notebook && composerText.isEmpty { panel = nil }
         } else if panel == nil && keepsNotebookOpen {
             panel = .notebook
         }
