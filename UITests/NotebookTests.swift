@@ -55,6 +55,7 @@ final class NotebookTests: XCTestCase {
         XCTAssertTrue(element("part-summary").waitForExistence(timeout: 15))
         let comment = element("comment")
         reach(comment)
+        sleep(1)
         comment.tap()
         let field = element("commentText")
         XCTAssertTrue(field.waitForExistence(timeout: 5), "Comment should open a box on the note")
@@ -95,10 +96,10 @@ final class NotebookTests: XCTestCase {
         sleep(3) // the page is still opening
         arrange.tap()
         app.buttons["New section"].firstMatch.tap()
-        let name = app.alerts.textFields.firstMatch
-        XCTAssertTrue(name.waitForExistence(timeout: 5))
-        name.typeText("Sources")
-        app.alerts.buttons["Save"].tap()
+        let name = element("sectionName")
+        XCTAssertTrue(name.waitForExistence(timeout: 5), "The name should be typed in the new section itself")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        name.typeText("Sources\n")
         XCTAssertTrue(app.buttons["Go to Sources, 0"].waitForExistence(timeout: 5), "The new section should be in the row")
     }
 
@@ -109,6 +110,12 @@ final class NotebookTests: XCTestCase {
         app.buttons["Folders"].firstMatch.tap()
         XCTAssertTrue(words("Town council").waitForExistence(timeout: 5), "Folders should be listed")
         XCTAssertTrue(words("Nature").exists, "So should folders inside folders")
+        element("newFolder").tap()
+        let name = app.alerts.textFields.firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.typeText("Kitchen")
+        app.alerts.buttons["Save"].tap()
+        XCTAssertTrue(element("group-Kitchen").waitForExistence(timeout: 5), "A new folder should be listed")
         element("tag-council").tap()
         XCTAssertTrue(ferry.waitForNonExistence(timeout: 5), "A tag should narrow the list down")
         words("Council budget papers").tap()
@@ -133,7 +140,8 @@ final class NotebookTests: XCTestCase {
         XCTAssertLessThan(site.frame.minY, birds.frame.minY)
         XCTAssertLessThan(birds.frame.minY, owls.frame.minY)
         words("Snowy owl").tap()
-        XCTAssertTrue(app.staticTexts["In Wikipedia, Bird, Owl"].waitForExistence(timeout: 8), "The page should say where it is")
+        XCTAssertTrue(element("notebookTrail").waitForExistence(timeout: 8), "The page should say where it is")
+        XCTAssertEqual(element("notebookTrail").label, "In Wikipedia, Bird, Owl")
         if !birds.isHittable { app.navigationBars.buttons.firstMatch.tap() }
         XCTAssertTrue(birds.waitForExistence(timeout: 5))
         sleep(1)

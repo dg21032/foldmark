@@ -13,12 +13,7 @@ struct NotebookPageView<Top: View>: View {
     @ViewBuilder let top: Top
 
     @Environment(AppModel.self) private var app
-    /// The section being named: a new one, or one that exists.
-    @State private var naming: Naming?
-    @State private var isNaming = false
-    @State private var name = ""
-
-    private enum Naming: Equatable { case new, existing(UUID) }
+    @FocusState private var namingFocused: Bool
 
     private var record: PageRecord { app.notes.record(for: key) }
 
@@ -57,16 +52,10 @@ struct NotebookPageView<Top: View>: View {
                 go(to: id, reader)
             }
             .onChange(of: app.notebookTarget, initial: true) { _, target in
-                guard let target, parts.contains(where: { $0.id == target }) else { return }
+                guard let target, app.notes.parts(for: key).contains(where: { $0.id == target }) else { return }
                 app.notebookTarget = nil
                 jump(to: target, reader)
             }
-        }
-        .alert(naming == .new ? "New section" : "Rename section",
-               isPresented: $isNaming) {
-            TextField("Name", text: $name)
-            Button("Save") { saveName() }
-            Button("Cancel", role: .cancel) {}
         }
     }
 
@@ -121,7 +110,7 @@ struct NotebookPageView<Top: View>: View {
 
     private func arrange(_ parts: [NotebookPart]) -> some View {
         Menu("Arrange", systemImage: "list.bullet.indent") {
-            Button("New section", systemImage: "plus.rectangle.on.rectangle") { startNaming(.new, "") }
+            Button("New section", systemImage: "plus.rectangle.on.rectangle") { addSection() }
             Picker("Sort by", systemImage: "arrow.up.arrow.down",
                    selection: Binding(get: { record.sort }, set: { app.notes.setSort($0, for: key) })) {
                 Text("Order on the page").tag(NoteSort.automatic)
@@ -187,7 +176,34 @@ struct NotebookPageView<Top: View>: View {
         return index > 0 && part.notes[index - 1].heading == heading ? nil : heading
     }
 
-    private func header(_ part: NotebookPart, shut: Bool) -> some View {
+    @ViewBuilder private func header(_ part: NotebookPart, shut: Bool) -> some View {
+        if let id = part.sectionID, app.namingSection == id {
+            nameField
+        } else {
+            titled(part, shut: shut)
+        }
+    }
+
+    private var nameField: some View {
+        @Bindable var app = app
+        return TextField("Section name", text: $app.sectionName)
+            .font(.headline)
+            .focused($namingFocused)
+            .submitLabel(.done)
+            .onSubmit(saveName)
+            .onChange(of: namingFocused) { _, focused in if !focused { saveName() } }
+            .padding(.horizontal, 12)
+            .frame(minHeight: 44)
+            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .task {
+                // The menu has to finish closing before the keyboard will come.
+                try? await Task.sleep(nanoseconds: 350_000_000)
+                namingFocused = true
+            }
+            .accessibilityIdentifier("sectionName")
+    }
+
+    private func titled(_ part: NotebookPart, shut: Bool) -> some View {
         HStack(spacing: 0) {
             Button {
                 withAnimation(.snappy) { app.notes.setCollapsed([part.id], !shut, for: key) }
@@ -218,7 +234,7 @@ struct NotebookPageView<Top: View>: View {
             Button("Add a note here", systemImage: "square.and.pencil") {
                 app.writeNote(url: url, title: title, section: id, isPrivate: tab?.isPrivate ?? false)
             }
-            Button("Rename", systemImage: "pencil") { startNaming(.existing(id), part.title) }
+            Button("Rename", systemImage: "pencil") { startNaming(id, part.title) }
             if record.sections.first?.id != id {
                 Button("Move up", systemImage: "arrow.up") { withAnimation(.snappy) { app.notes.moveSection(id, by: -1, on: key) } }
             }
@@ -254,18 +270,24 @@ struct NotebookPageView<Top: View>: View {
         }
     }
 
-    private func startNaming(_ value: Naming, _ current: String) {
-        name = current
-        naming = value
-        isNaming = true
+    private func addSection() {
+        var id: UUID?
+        withAnimation(.snappy) { id = app.notes.addSection("New section", to: key) }
+        guard let id else { return }
+        startNaming(id, "")
+        app.notebookTarget = id.uuidString
     }
 
+    private func startNaming(_ id: UUID, _ current: String) {
+        app.sectionName = current
+        app.namingSection = id
+    }
+
+    /// An empty name leaves the one it has.
     private func saveName() {
-        switch naming {
-        case .new: withAnimation(.snappy) { _ = app.notes.addSection(name, to: key) }
-        case .existing(let id): app.notes.renameSection(id, name, on: key)
-        case nil: break
-        }
+        guard let id = app.namingSection else { return }
+        app.namingSection = nil
+        app.notes.renameSection(id, app.sectionName, on: key)
     }
 }
 

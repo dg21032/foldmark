@@ -59,9 +59,11 @@ jobs:
           run() { xcodebuild test-without-building -project Foldmark.xcodeproj -scheme Foldmark -derivedDataPath build \
             -destination "id=$HINGE_DEVICE" "$@" CODE_SIGNING_ALLOWED=NO 2>&1 | tee test.log | grep -E "Test Case|error:|Executed|FAILED|SUCCEEDED" || failed=1; }
           run -only-testing:FoldmarkUITests/NotebookTests
-          kill $camera || true
           hinge close --wait || sleep 5
           for screen in sections allnotes; do show $screen; hinge screenshot "shots/closed-$screen.png"; done
+          run -only-testing:FoldmarkUITests/NotebookTests -only-testing:FoldmarkUITests/FoldmarkUITests/testDraftStaysWithItsPage \
+            -only-testing:FoldmarkUITests/FoldmarkUITests/testFocusPanelTogglesABan
+          kill $camera || true
           [ -z "$failed" ]
       - name: Screenshots closed, open, turned and folded
         if: env.QUICK != 'true'

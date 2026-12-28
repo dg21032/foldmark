@@ -70,6 +70,9 @@ final class AppModel {
     var notebookShowsFolders: Bool {
         didSet { if !AppModel.isDemo { UserDefaults.standard.set(notebookShowsFolders, forKey: "notebookShowsFolders") } }
     }
+    /// A section being named in place. Here so that folding the phone keeps it.
+    var namingSection: UUID?
+    var sectionName = ""
     /// A section the notebook should open and go to.
     var notebookTarget: String?
     /// Whether summaries, answers and bias checks are kept in the notebook.

@@ -182,6 +182,27 @@ struct NotesLibrary: View {
 
     private func indent(_ depth: Int) -> CGFloat { CGFloat(min(depth, 5)) * 18 }
 
+    private var rowInsets: EdgeInsets { EdgeInsets(top: 1, leading: 16, bottom: 1, trailing: 12) }
+
+    /// One line, since the groups above already say where it is from.
+    private func nestedRow(_ page: NotedPage) -> some View {
+        let tasks = page.notes.reduce(0) { $0 + $1.openTasks }
+        return HStack(spacing: 10) {
+            if model.notebookShowsFolders { SiteIcon(url: page.url, size: 22) }
+            Text(page.title.isEmpty ? page.key.value : page.title).font(.subheadline).lineLimit(2)
+            Spacer(minLength: 4)
+            HStack(spacing: 8) {
+                if tasks > 0 { Label("\(tasks)", systemImage: "circle").accessibilityLabel("\(tasks) to do") }
+                Label("\(page.notes.count)", systemImage: "note.text").accessibilityLabel("\(page.notes.count) notes")
+            }
+            .labelStyle(CountStyle())
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        }
+        .frame(minHeight: 40)
+        .accessibilityElement(children: .combine)
+    }
+
     private func groupRow(_ group: NoteGroup, depth: Int, open: Bool) -> some View {
         Button {
             if open { model.shutFolders.insert(group.id) } else { model.shutFolders.remove(group.id) }
@@ -202,11 +223,12 @@ struct NotesLibrary: View {
                 Spacer(minLength: 0)
             }
             .padding(.leading, indent(depth))
-            .frame(minHeight: 32)
+            .frame(minHeight: 40)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .listRowSeparator(.hidden)
+        .listRowInsets(rowInsets)
         .contextMenu { groupMenu(group) }
         .dropDestination(for: String.self) { items, _ in drop(items, on: group) }
         .accessibilityLabel("\(group.title), \(group.count) pages")
@@ -217,7 +239,9 @@ struct NotesLibrary: View {
     private func pageRow(_ page: NotedPage, depth: Int, matching: Set<UUID>?) -> some View {
         let chosen = isWide && model.notebookPage == page.key
         return Button { model.notebookPage = page.key } label: {
-            row(page, isNested: depth > 0, matching: matching)
+            Group {
+                if depth > 0 && !isFiltering { nestedRow(page) } else { row(page, isNested: depth > 0, matching: matching) }
+            }
                 .padding(.leading, depth > 0 ? indent(depth) + 4 : 0)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
@@ -227,6 +251,7 @@ struct NotesLibrary: View {
         .listRowBackground(chosen ? AnyView(RoundedRectangle(cornerRadius: 14, style: .continuous)
             .fill(Color.primary.opacity(0.09)).padding(.horizontal, 8)) : nil)
         .listRowSeparator(.hidden)
+        .listRowInsets(rowInsets)
         .contextMenu { pageMenu(page) }
         .draggable("page " + page.id)
         .swipeActions {
