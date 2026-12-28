@@ -1,7 +1,7 @@
 name: CI
 # Runs on pushes to main and on pull requests. Free runners only: the repository is public.
 on:
-  push: { branches: [main] }
+  push: { branches: [main, 'notes*'] }
   pull_request:
   workflow_dispatch:
 permissions: { contents: read }
