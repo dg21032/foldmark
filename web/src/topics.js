@@ -26,17 +26,15 @@ function classification() {
 function categories() {
   const linked = [...document.querySelectorAll("#mw-normal-catlinks li a")].map((a) => a.textContent);
   if (linked.length) return linked;
-  // The mobile pages leave the links out, but not the page's own settings.
-  for (const script of document.scripts) {
-    const found = !script.src && /"wgCategories":\s*(\[[^\]]*\])/.exec(script.textContent);
-    if (!found) continue;
+  // The mobile pages show none, but still name them for machines.
+  return [...document.querySelectorAll('link[rel~="mw:PageProp/Category"][href*="Category:"]')].map((link) => {
+    const name = link.getAttribute("href").split("Category:")[1].split("#")[0].replace(/_/g, " ");
     try {
-      return JSON.parse(found[1]);
+      return decodeURIComponent(name);
     } catch {
-      return [];
+      return name;
     }
-  }
-  return [];
+  });
 }
 
 function* objects(value, depth = 0) {
@@ -81,6 +79,8 @@ export function topics() {
   if (!kind.length && last && last.length > 12 && document.title.toLowerCase().startsWith(last.toLowerCase())) path.pop();
   return {
     path: path.slice(0, 6),
-    labels: notItself(categories()).filter((n) => !PLUMBING.test(n)).slice(0, 40),
+    labels: notItself(categories()).filter((n) => !PLUMBING.test(n))
+      .filter((n, i, all) => all.indexOf(n) === i)
+      .slice(0, 40),
   };
 }

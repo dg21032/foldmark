@@ -11,14 +11,16 @@ public struct NoteSection: Identifiable, Codable, Hashable, Sendable {
     }
 }
 
-/// Pages kept together.
+/// Pages kept together. Folders can sit inside each other.
 public struct NoteFolder: Identifiable, Codable, Hashable, Sendable {
     public let id: UUID
     public var name: String
+    public var parentID: UUID?
 
-    public init(id: UUID = UUID(), name: String) {
+    public init(id: UUID = UUID(), name: String, parentID: UUID? = nil) {
         self.id = id
         self.name = name
+        self.parentID = parentID
     }
 }
 
@@ -26,6 +28,19 @@ public enum NoteSort: String, Codable, CaseIterable, Sendable {
     /// Highlights as they come on the page, everything else newest first.
     case automatic
     case newest, oldest, color
+}
+
+/// Where a page says it belongs, as the page script found it.
+public struct PageTopics: Codable, Hashable, Sendable {
+    /// Broad to specific: a classification or breadcrumbs.
+    public var path: [String]
+    /// Categories, in no order.
+    public var labels: [String]
+
+    public init(path: [String], labels: [String]) {
+        self.path = path
+        self.labels = labels
+    }
 }
 
 /// How one page of the notebook is arranged.
@@ -36,6 +51,9 @@ public struct PageRecord: Codable, Hashable, Sendable {
     /// Keys of the sections that are folded shut.
     public var collapsed: Set<String> = []
     public var sort: NoteSort = .automatic
+    public var topics: PageTopics?
+    /// Where someone put the page inside its site. Empty is the top; nil leaves it to the page's topics.
+    public var groupPath: [String]?
 
     public init() {}
 
@@ -47,6 +65,8 @@ public struct PageRecord: Codable, Hashable, Sendable {
         collapsed = try values.decodeIfPresent(Set<String>.self, forKey: .collapsed) ?? []
         let rawSort: String? = try values.decodeIfPresent(String.self, forKey: .sort)
         sort = rawSort.flatMap { NoteSort(rawValue: $0) } ?? .automatic
+        topics = try values.decodeIfPresent(PageTopics.self, forKey: .topics)
+        groupPath = try values.decodeIfPresent([String].self, forKey: .groupPath)
     }
 }
 

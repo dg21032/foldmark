@@ -6,7 +6,8 @@ test("classification uses the everyday names in its links", async ({ page, open 
   await open(`<h1>Barn owl</h1><table class="infobox biota"><tr><td>Kingdom:</td><td><a href="/wiki/Animal">Animalia</a></td></tr>
     <tr><td>Class:</td><td><a href="/wiki/Bird">Aves</a></td></tr><tr><td>Order:</td><td><a href="/wiki/Owl">Strigiformes</a></td></tr>
     <tr><td>Species:</td><td>T. alba</td></tr></table>
-    <script>RLCONF={"wgCategories":["Articles with short description","Birds of prey","Cosmopolitan birds"]};</script>`, { url: "https://en.m.wikipedia.org/wiki/Barn_owl" });
+    <link rel="mw:PageProp/Category" href="./Category:Articles_with_short_description"><link rel="mw:PageProp/Category" href="./Category:Birds_of_prey">
+    <link rel="mw:PageProp/Category" href="./Category:Cosmopolitan_birds#x"><link rel="mw:PageProp/Category" href="./Category:Birds_of_prey">`, { url: "https://en.m.wikipedia.org/wiki/Barn_owl" });
   expect(await topics(page)).toEqual({ path: ["Animal", "Bird", "Owl"], labels: ["Birds of prey", "Cosmopolitan birds"] });
 });
 

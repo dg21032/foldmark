@@ -183,7 +183,8 @@ public final class NoteStore {
             let folder: String = record.folderID.flatMap { id in folders.first { $0.id == id }?.name } ?? ""
             let section: String = note.sectionID.flatMap { id in record.sections.first { $0.id == id }?.title } ?? ""
             let fields: [String] = [note.text, note.anchor?.exact ?? "", note.pageTitle, note.pageURL.host ?? "",
-                                    note.title, note.heading ?? "", folder, section] + note.comments.map { $0.text }
+                                    note.title, note.heading ?? "", folder, section,
+                                    (record.groupPath ?? record.topics?.path ?? []).joined(separator: " ")] + note.comments.map { $0.text }
             let haystack: String = NoteStore.fold(fields.joined(separator: "\n"))
             return words.allSatisfy { haystack.contains($0) }
         }
@@ -222,6 +223,9 @@ public final class NoteStore {
     private func arrange(_ key: PageKey, _ body: (inout PageRecord) -> Void) {
         var changed: PageRecord = record(for: key)
         body(&changed)
+        if changed == record(for: key) {
+            return
+        }
         organizer.pages[key.value] = changed == PageRecord() ? nil : changed
         persistOrganizer()
     }
@@ -328,12 +332,12 @@ public final class NoteStore {
     }
 
     @discardableResult
-    public func addFolder(_ name: String) -> UUID? {
+    public func addFolder(_ name: String, in parent: UUID? = nil) -> UUID? {
         let trimmed: String = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
             return nil
         }
-        let folder = NoteFolder(name: trimmed)
+        let folder = NoteFolder(name: trimmed, parentID: parent)
         organizer.folders.append(folder)
         persistOrganizer()
         return folder.id
@@ -348,13 +352,101 @@ public final class NoteStore {
         persistOrganizer()
     }
 
-    /// The pages in it stay, outside any folder.
+    /// The pages and folders in it stay, one level up.
     public func deleteFolder(_ id: UUID) {
+        let parent: UUID? = folders.first { $0.id == id }?.parentID
         organizer.folders.removeAll { $0.id == id }
+        for index in organizer.folders.indices where organizer.folders[index].parentID == id {
+            organizer.folders[index].parentID = parent
+        }
         for (key, record) in organizer.pages where record.folderID == id {
-            organizer.pages[key]?.folderID = nil
+            organizer.pages[key]?.folderID = parent
         }
         persistOrganizer()
+    }
+
+    /// Does nothing when that would put a folder inside itself.
+    public func moveFolder(_ id: UUID, into parent: UUID?) {
+        guard let index = folders.firstIndex(where: { $0.id == id }) else {
+            return
+        }
+        var above: UUID? = parent
+        while let current = above {
+            if current == id {
+                return
+            }
+            above = folders.first { $0.id == current }?.parentID
+        }
+        organizer.folders[index].parentID = parent
+        persistOrganizer()
+    }
+
+    /// "Science / Birds", for menus.
+    public func folderTitle(_ folder: NoteFolder) -> String {
+        var names: [String] = [folder.name]
+        var above: UUID? = folder.parentID
+        while let id = above, names.count < 20, let parent = folders.first(where: { $0.id == id }) {
+            names.insert(parent.name, at: 0)
+            above = parent.parentID
+        }
+        return names.joined(separator: " / ")
+    }
+
+    // MARK: Groups
+
+    public func setTopics(_ topics: PageTopics, for key: PageKey) {
+        if !topics.path.isEmpty || !topics.labels.isEmpty {
+            arrange(key) { $0.topics = topics }
+        }
+    }
+
+    /// Puts a page in a group of its site. Nil goes back to where its topics say.
+    public func setGroup(_ path: [String]?, for key: PageKey) {
+        arrange(key) { $0.groupPath = path }
+    }
+
+    /// Renaming keeps every page below where it is, which also makes the group stay.
+    public func renameGroup(_ group: NoteGroup, to title: String) {
+        let name: String = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, let last = group.path.indices.last else {
+            return
+        }
+        for (page, path) in group.placed {
+            var changed: [String] = path
+            changed[last] = name
+            setGroup(changed, for: page.key)
+        }
+    }
+
+    /// Pages by site, then by topic within it. Sites with a single page come back separately.
+    public func siteGroups(of pages: [NotedPage]) -> (groups: [NoteGroup], loose: [NotedPage]) {
+        return NoteGroup.sites(of: pages) { self.record(for: $0) }
+    }
+
+    /// Pages by folder. Pages in no folder come back separately.
+    public func folderGroups(of pages: [NotedPage], includingEmpty: Bool) -> (groups: [NoteGroup], loose: [NotedPage]) {
+        let known: Set<UUID> = Set(folders.map { $0.id })
+        var inside: [UUID: [NotedPage]] = [:]
+        var loose: [NotedPage] = []
+        for page in pages {
+            if let id = record(for: page.key).folderID, known.contains(id) {
+                inside[id, default: []].append(page)
+            } else {
+                loose.append(page)
+            }
+        }
+        func build(_ parent: UUID?, _ path: [String]) -> [NoteGroup] {
+            guard path.count < 20 else {
+                return []
+            }
+            return folders.filter { $0.parentID == parent }.compactMap { (folder: NoteFolder) -> NoteGroup? in
+                let below: [String] = path + [folder.name]
+                let group = NoteGroup(id: folder.id.uuidString, title: folder.name, path: below, site: nil, folderID: folder.id,
+                                      groups: build(folder.id, below), pages: inside[folder.id] ?? [])
+                return includingEmpty || group.count > 0 ? group : nil
+            }
+        }
+        return (build(nil, []), loose)
     }
 
     public func setFolder(_ folder: UUID?, for key: PageKey) {
