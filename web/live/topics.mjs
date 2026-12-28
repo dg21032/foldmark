@@ -17,6 +17,14 @@ for (const url of pages) {
     await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
     await page.waitForTimeout(1500);
     await page.evaluate(bundle);
+    if (process.env.PEEK) console.log("PEEK " + JSON.stringify(await page.evaluate(() => ({
+      cats: [...document.scripts].map((s) => /.{0,20}wgCategories.{0,300}/.exec(s.textContent)?.[0]).filter(Boolean),
+      catlinks: document.querySelectorAll(".catlinks a, #catlinks a").length,
+      short: document.querySelector(".shortdescription")?.textContent,
+      lead: [...document.querySelectorAll("#mw-content-text p")].filter((p) => p.querySelector("b") && !p.closest("table")).slice(0, 1)
+        .flatMap((p) => [...p.querySelectorAll("a[href^='/wiki/']")].slice(0, 6).map((a) => a.getAttribute("href"))),
+      h1: document.querySelector("h1")?.textContent,
+    }))));
     console.log(`\n${page.url()}\n  ${JSON.stringify(await page.evaluate(() => Foldmark.page.topics()))}`);
   } catch (error) {
     console.log(`\n${url}\n  failed: ${error.message.split("\n")[0]}`);
