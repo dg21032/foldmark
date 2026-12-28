@@ -7,6 +7,7 @@ import { picker } from "./picker.js";
 import { outline } from "./outline.js";
 import { onPlay } from "./media.js";
 import { feed } from "./feed.js";
+import { topics } from "./topics.js";
 
 function install() {
   if (globalThis.Foldmark) return;
@@ -30,6 +31,7 @@ function install() {
         }
       },
       outline: when(outline, []),
+      topics: when(topics, { path: [], labels: [] }),
     },
     highlights: {
       selectionAnchor: when(highlights.selectionAnchor, null),

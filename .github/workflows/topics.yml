@@ -1,0 +1,16 @@
+name: Topics
+# What real pages offer for grouping notes.
+on:
+  workflow_dispatch:
+  push: { branches: ['notes*'], paths: ['web/src/topics.js', 'web/live/topics.mjs'] }
+permissions: { contents: read }
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - working-directory: web
+        run: npm ci && npx playwright install --with-deps webkit > /dev/null && node live/topics.mjs

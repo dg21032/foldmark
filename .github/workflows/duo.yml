@@ -2,7 +2,9 @@ name: Duo
 # Pushes to notes* branches build and check only the notebook, for quick rounds. Run by hand, or from duo-*, it checks everything.
 # All app tests, on one Mac: an iPhone Duo simulator that is really opened, turned, folded and closed.
 on:
-  push: { branches: ['duo-*', 'notes*'] }
+  push:
+    branches: ['duo-*', 'notes*']
+    paths-ignore: ['web/live/**', 'web/test/**', '**.md', '.github/workflows/topics.yml']
   workflow_dispatch:
 permissions: { contents: read }
 concurrency:
