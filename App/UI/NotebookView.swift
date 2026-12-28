@@ -39,7 +39,6 @@ struct NotebookView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if canWrite { actions.padding(.horizontal, 16).padding(.vertical, 8) }
             if canWrite, let pageKey, let url = tab.url {
                 NotebookPageView(key: pageKey, url: url, title: tab.title, tab: tab) { top }
             } else {
@@ -67,6 +66,7 @@ struct NotebookView: View {
 
     /// What is new or under way, above the sections.
     @ViewBuilder private var top: some View {
+        actions
         unavailable
         ai
         notices

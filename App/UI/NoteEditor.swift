@@ -6,8 +6,7 @@ import SwiftUI
 struct NoteEditor: View {
     @Environment(AppModel.self) private var model
     @State private var warningPrivate = false
-    @State private var selection: TextSelection?
-    @FocusState private var focused: Bool
+    @State private var text = NoteTextController()
 
     private var existing: Note? { model.editingNoteID.flatMap { model.notes.note($0) } }
     private var quote: String? { model.noteDraft?.anchor?.exact ?? existing?.anchor?.exact }
@@ -31,7 +30,6 @@ struct NoteEditor: View {
             .toolbar { items }
         }
         .interactiveDismissDisabled()
-        .onAppear { focused = true }
         .alert("Notes from private tabs are kept after the tab closes.", isPresented: $warningPrivate) {
             Button("Keep note") { commit() }
             Button("Cancel", role: .cancel) {}
@@ -94,9 +92,7 @@ struct NoteEditor: View {
 
     private var writing: some View {
         @Bindable var model = model
-        return TextEditor(text: $model.noteText, selection: $selection)
-            .focused($focused)
-            .scrollContentBackground(.hidden)
+        return NoteTextView(text: $model.noteText, controller: text)
             .overlay(alignment: .topLeading) {
                 if model.noteText.isEmpty {
                     Text("Write a note. Use #tags to find it later.")
@@ -108,9 +104,6 @@ struct NoteEditor: View {
                 }
             }
             .padding(.horizontal, 15)
-            .onChange(of: model.noteText) { old, new in continueList(old, new) }
-            .accessibilityLabel("Note")
-            .accessibilityIdentifier("noteText")
     }
 
     private var formats: some View {
@@ -123,7 +116,7 @@ struct NoteEditor: View {
                 format("Bold", "bold", .bold)
                 format("Italic", "italic", .italic)
                 format("Quote", "text.quote", .quote)
-                Button("Tag", systemImage: "number") { insertTag() }
+                Button("Tag", systemImage: "number") { text.insertTag() }
                     .frame(width: 48, height: 44)
                     .contentShape(Rectangle())
             }
@@ -137,7 +130,7 @@ struct NoteEditor: View {
     }
 
     private func format(_ title: String, _ symbol: String, _ format: NoteMarkdown.Format) -> some View {
-        Button(title, systemImage: symbol) { show(NoteMarkdown.applying(format, to: edit)) }
+        Button(title, systemImage: symbol) { text.apply(format) }
             .frame(width: 48, height: 44)
             .contentShape(Rectangle())
             .accessibilityIdentifier("format-\(format.rawValue)")
@@ -151,43 +144,6 @@ struct NoteEditor: View {
             Button("Save", systemImage: "checkmark") { save() }
                 .disabled(!canSave)
                 .accessibilityIdentifier("saveNote")
-        }
-    }
-
-    // MARK: Editing
-
-    /// The text and its selection, counted in characters. Without a selection, the end.
-    private var edit: NoteMarkdown.Edit {
-        let text = model.noteText
-        var range = text.endIndex..<text.endIndex
-        if let selection, case .selection(let found) = selection.indices, found.upperBound <= text.endIndex { range = found }
-        let start = text.distance(from: text.startIndex, to: range.lowerBound)
-        return NoteMarkdown.Edit(text: text, selection: start..<(start + text.distance(from: range.lowerBound, to: range.upperBound)))
-    }
-
-    private func show(_ edit: NoteMarkdown.Edit) {
-        model.noteText = edit.text
-        let lower = edit.text.index(edit.text.startIndex, offsetBy: edit.selection.lowerBound)
-        let upper = edit.text.index(edit.text.startIndex, offsetBy: edit.selection.upperBound)
-        selection = lower == upper ? TextSelection(insertionPoint: lower) : TextSelection(range: lower..<upper)
-    }
-
-    private func insertTag() {
-        let edit = self.edit
-        var characters = Array(edit.text)
-        let at = edit.selection.lowerBound
-        let added = at > 0 && !characters[at - 1].isWhitespace ? " #" : "#"
-        characters.insert(contentsOf: Array(added), at: at)
-        let end = at + added.count
-        show(NoteMarkdown.Edit(text: String(characters), selection: end..<end))
-    }
-
-    private func continueList(_ old: String, _ new: String) {
-        // The selection may not have caught up yet, so find where Return was typed.
-        guard new.count == old.count + 1 else { return }
-        let cursor = zip(old, new).prefix { $0 == $1 }.count + 1
-        if let next = NoteMarkdown.continuingList(from: old, to: NoteMarkdown.Edit(text: new, selection: cursor..<cursor)) {
-            show(next)
         }
     }
 

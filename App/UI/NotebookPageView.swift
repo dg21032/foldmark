@@ -15,6 +15,7 @@ struct NotebookPageView<Top: View>: View {
     @Environment(AppModel.self) private var app
     /// The section being named: a new one, or one that exists.
     @State private var naming: Naming?
+    @State private var isNaming = false
     @State private var name = ""
 
     private enum Naming: Equatable { case new, existing(UUID) }
@@ -36,7 +37,8 @@ struct NotebookPageView<Top: View>: View {
             VStack(spacing: 0) {
                 if !parts.isEmpty { bar(parts, reader: reader) }
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 12) {
+                    // Not lazy: jumping needs every section laid out, and a page has dozens of notes at most.
+                    VStack(alignment: .leading, spacing: 12) {
                         top
                         undo
                         ForEach(parts) { part in
@@ -61,7 +63,7 @@ struct NotebookPageView<Top: View>: View {
             }
         }
         .alert(naming == .new ? "New section" : "Rename section",
-               isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } })) {
+               isPresented: $isNaming) {
             TextField("Name", text: $name)
             Button("Save") { saveName() }
             Button("Cancel", role: .cancel) {}
@@ -252,6 +254,7 @@ struct NotebookPageView<Top: View>: View {
     private func startNaming(_ value: Naming, _ current: String) {
         name = current
         naming = value
+        isNaming = true
     }
 
     private func saveName() {

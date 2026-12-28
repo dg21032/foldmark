@@ -310,7 +310,7 @@ struct NoteSummary: View {
                 if let anchor = note.anchor {
                     Text(anchor.exact).font(.system(.subheadline, design: .serif)).foregroundStyle(.secondary).lineLimit(3)
                 }
-                if !note.text.isEmpty { Text(note.text).lineLimit(3) }
+                if !note.text.isEmpty { Text(NoteMarkdown.plain(note.text)).lineLimit(3) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

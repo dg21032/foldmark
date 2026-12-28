@@ -33,6 +33,8 @@ struct NotesLibrary: View {
     @State private var renaming: NoteFolder?
     @State private var name = ""
     @State private var removing: NotedPage?
+    @State private var columns = NavigationSplitViewVisibility.all
+    @State private var window = CGSize.zero
 
     private var query: String { model.notebookQuery.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var isFiltering: Bool { !query.isEmpty || only != nil || color != nil }
@@ -53,17 +55,21 @@ struct NotesLibrary: View {
         let pages = model.notes.pages.filter { page in
             matching.map { found in page.notes.contains { found.contains($0.id) } } ?? true
         }
-        return NavigationSplitView {
+        return NavigationSplitView(columnVisibility: $columns) {
             list(groups(of: pages), matching: matching)
                 .navigationTitle("Notebook")
                 .toolbarTitleDisplayMode(.inline)
                 .searchable(text: $model.notebookQuery, prompt: "Search notes and #tags")
                 .toolbar { listItems(pages, matching) }
-                .navigationSplitViewColumnWidth(min: 280, ideal: 340, max: 420)
+                // Open and wide, the two sides meet on the fold.
+                .navigationSplitViewColumnWidth(window.width > window.height ? window.width / 2 : 290)
         } detail: {
             detail(matching)
         }
         .navigationSplitViewStyle(.balanced)
+        .background {
+            Color.clear.onGeometryChange(for: CGSize.self) { $0.size } action: { window = $0 }.ignoresSafeArea()
+        }
         .sheet(isPresented: Binding(get: { model.isEditingNote }, set: { _ in })) { NoteEditor() }
         .alert(renaming == nil ? "New folder" : "Rename folder", isPresented: $naming) {
             TextField("Name", text: $name)
@@ -172,13 +178,13 @@ struct NotesLibrary: View {
     private func row(_ page: NotedPage, matching: Set<UUID>?) -> some View {
         let shown = page.notes.filter { matching?.contains($0.id) ?? true }
         let tasks = shown.reduce(0) { $0 + $1.openTasks }
-        let words = shown.first.map { $0.text.isEmpty ? $0.anchor?.exact ?? "" : $0.text } ?? ""
+        let words = shown.first.map { $0.text.isEmpty ? $0.anchor?.exact ?? "" : NoteMarkdown.plain($0.text) } ?? ""
         return HStack(alignment: .top, spacing: 12) {
             SiteIcon(url: page.url)
             VStack(alignment: .leading, spacing: 3) {
                 Text(page.title.isEmpty ? page.key.value : page.title).lineLimit(2)
                 if isFiltering && !words.isEmpty {
-                    Text(words.replacingOccurrences(of: "\n", with: " ")).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                    Text(words).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
                 }
                 HStack(spacing: 10) {
                     Text(page.url.shownHost ?? "").lineLimit(1)

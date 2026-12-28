@@ -53,7 +53,9 @@ final class NotebookTests: XCTestCase {
     func testCommentAndTickATask() throws {
         launch("sections")
         XCTAssertTrue(element("part-summary").waitForExistence(timeout: 15))
-        element("comment").tap()
+        let comment = element("comment")
+        reach(comment)
+        comment.tap()
         let field = element("commentText")
         XCTAssertTrue(field.waitForExistence(timeout: 5), "Comment should open a box on the note")
         field.tap()

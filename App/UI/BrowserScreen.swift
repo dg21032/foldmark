@@ -183,8 +183,8 @@ private struct SheetContent: View {
         case .panel(let panel):
             PanelView(panel: model.panel ?? panel)
                 .toolbarVerticalBehavior(.disabled) // no bars here, so use the full width
-                .presentationDetents([.medium, .large])
-                .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+                .presentationDetents([.fraction(0.62), .large])
+                .presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.62)))
                 .presentationBackground(Color(uiColor: .systemBackground))
         }
     }

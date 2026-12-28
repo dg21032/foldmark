@@ -66,6 +66,11 @@ public enum NoteMarkdown {
         return nil
     }
 
+    /// One line without the marks, for lists of notes.
+    public static func plain(_ text: String) -> String {
+        return blocks(in: text).map { $0.text.replacingOccurrences(of: "**", with: "") }.joined(separator: ", ")
+    }
+
     /// Ticks or clears the task on a line. Other lines are left alone.
     public static func togglingTask(in text: String, line: Int) -> String {
         var all: [String] = lines(of: text)

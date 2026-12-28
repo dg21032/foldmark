@@ -121,6 +121,10 @@ struct NotebookTests {
         #expect(NoteMarkdown.togglingTask(in: "a [ ]", line: 0) == "a [ ]")
     }
 
+    @Test func plainText() {
+        #expect(NoteMarkdown.plain("## Friday\n- [x] **Read** it\n\nDone") == "Friday, Read it, Done")
+    }
+
     @Test func findsTags() {
         #expect(NoteMarkdown.tags(in: "#Work and #to-read, #3 https://a.example/#top a#b ## Heading #work.") == ["work", "to-read"])
     }
