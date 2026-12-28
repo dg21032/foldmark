@@ -147,7 +147,7 @@ struct TopChrome: View {
 }
 
 /// Colours of the frame around the page.
-enum Chrome {
+@MainActor enum Chrome {
     static let raised = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.24, alpha: 1) : .white })
     static let secluded = Color(uiColor: UIColor {
         $0.userInterfaceStyle == .dark ? UIColor(red: 0.13, green: 0.10, blue: 0.20, alpha: 1) : UIColor(red: 0.86, green: 0.84, blue: 0.94, alpha: 1)

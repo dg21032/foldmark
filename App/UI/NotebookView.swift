@@ -76,28 +76,33 @@ struct NotebookView: View {
 
     // MARK: Actions
 
+    /// All of them in view when they fit; otherwise they scroll, inside the panel only.
     private var actions: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                chip("Key points", "highlighter", id: "keyPoints") { notebook.highlightKeyPoints() }
-                    .disabled(tab.isPrivate)
-                Menu {
-                    ForEach(SummaryStyle.allCases) { style in
-                        Button(style.title) { notebook.summarize(style) }
-                    }
-                } label: {
-                    ChipLabel(title: "Summarize", symbol: "text.alignleft")
-                } primaryAction: {
-                    notebook.summarize(.brief)
-                }
-                .accessibilityIdentifier("summarize")
-                chip("Check for bias", "text.magnifyingglass", id: "framing") { notebook.checkFraming() }
-            }
-            .padding(.horizontal, 16)
+        ViewThatFits(in: .horizontal) {
+            chips
+            ScrollView(.horizontal, showsIndicators: false) { chips }.clipped()
         }
-        .padding(.horizontal, -16)
         .buttonStyle(.plain)
         .disabled(!ready || running != nil)
+    }
+
+    private var chips: some View {
+        HStack(spacing: 8) {
+            chip("Key points", "highlighter", id: "keyPoints") { notebook.highlightKeyPoints() }
+                .disabled(tab.isPrivate)
+            Menu {
+                ForEach(SummaryStyle.allCases) { style in
+                    Button(style.title) { notebook.summarize(style) }
+                }
+            } label: {
+                ChipLabel(title: "Summarize", symbol: "text.alignleft")
+            } primaryAction: {
+                notebook.summarize(.brief)
+            }
+            .accessibilityIdentifier("summarize")
+            chip("Bias check", "text.magnifyingglass", id: "framing") { notebook.checkFraming() }
+        }
+        .fixedSize()
     }
 
     private func chip(_ title: String, _ symbol: String, id: String, action: @escaping () -> Void) -> some View {
@@ -266,7 +271,7 @@ private struct ChipLabel: View {
     var body: some View {
         Label(title, systemImage: symbol)
             .font(.subheadline.weight(.medium))
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 12)
             .frame(height: 36)
             .background(Color.primary.opacity(0.07), in: Capsule())
             .contentShape(Capsule())
