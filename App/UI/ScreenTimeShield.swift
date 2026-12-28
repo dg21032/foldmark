@@ -22,11 +22,11 @@ struct ScreenTimeShield: UIViewControllerRepresentable {
 
 final class ScreenTimeHost: UIViewController {
     private let shield = STWebpageController()
-    private weak var tab: BrowserTab?
+    private weak var page: BrowserTab?
     private var observation: NSKeyValueObservation?
 
     init(tab: BrowserTab) {
-        self.tab = tab
+        page = tab
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -36,7 +36,7 @@ final class ScreenTimeHost: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = .clear
         // Private pages stay out of the usage report. They are still blocked.
-        shield.suppressUsageRecording = tab?.isPrivate ?? true
+        shield.suppressUsageRecording = page?.isPrivate ?? true
         addChild(shield)
         shield.view.frame = view.bounds
         shield.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -60,6 +60,6 @@ final class ScreenTimeHost: UIViewController {
 
     private func update() {
         guard observation != nil else { return }
-        tab?.setBlockedByScreenTime(shield.urlIsBlocked)
+        page?.setBlockedByScreenTime(shield.urlIsBlocked)
     }
 }
