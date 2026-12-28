@@ -12,22 +12,7 @@ struct BrowserToolbar: ToolbarContent {
     private var model: AppModel { AppModel.shared }
 
     var body: some ToolbarContent {
-        if isCompact { closed } else { open }
-    }
-
-    /// Open, back and the address are in the frame at the top, so this column is for the panels.
-    @ToolbarContentBuilder private var open: some ToolbarContent {
-        ToolbarItemGroup(placement: .bottomBar) {
-            notebookButton
-            panelButton("Blocking", "shield.lefthalf.filled", .focus)
-            panelButton("Library", "book", .library)
-        }
-        .visibilityPriority(.high)
-        ToolbarSpacer(.flexible, placement: .bottomBar)
-        ToolbarItemGroup(placement: .bottomBar) { tabsButton }
-    }
-
-    @ToolbarContentBuilder private var closed: some ToolbarContent {
+        // The same order in every pose: moving through pages, then the panels, then tabs.
         ToolbarItemGroup(placement: .bottomBar) {
             Button("Back", systemImage: "chevron.backward") { tab.goBack() }
                 .disabled(!canGoBack)
@@ -45,6 +30,14 @@ struct BrowserToolbar: ToolbarContent {
             notebookButton
             tabsButton
         }
+        .visibilityPriority(.high)
+        if !isCompact {
+            ToolbarItemGroup(placement: .bottomBar) {
+                panelButton("Blocking", "shield.lefthalf.filled", .focus)
+                panelButton("Library", "book", .library)
+            }
+        }
+        ToolbarOverflowMenu { AppMenuItems() }
     }
 
     private var notebookButton: some View {

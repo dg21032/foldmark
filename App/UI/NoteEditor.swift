@@ -59,10 +59,10 @@ struct NoteEditor: View {
 
     @ToolbarContentBuilder private var items: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
-            Button("Cancel") { model.endNoteEditing() }
+            Button("Cancel", systemImage: "xmark") { model.endNoteEditing() }
         }
         ToolbarItem(placement: .confirmationAction) {
-            Button("Save") { save() }
+            Button("Save", systemImage: "checkmark") { save() }
                 .disabled(!canSave)
                 .accessibilityIdentifier("saveNote")
         }

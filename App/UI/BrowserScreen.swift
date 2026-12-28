@@ -30,11 +30,7 @@ struct BrowserScreen: View {
                     .animation(.easeOut(duration: 0.18), value: model.isEditingAddress)
                     .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
             }
-            .background {
-                GeometryReader { space in
-                    Color.clear.onChange(of: space.frame(in: .global).minY, initial: true) { _, top in statusHeight = top }
-                }
-            }
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { statusHeight = $0 }
             // One frame around the page. The Duo's column of buttons and status sits on it too.
             .background(Chrome.frame(isPrivate: model.tabs.selected.isPrivate).ignoresSafeArea())
             .toolbarTitleDisplayMode(.inline)
@@ -42,10 +38,13 @@ struct BrowserScreen: View {
             .toolbar { bars }
         }
         .background {
-            GeometryReader { space in
-                Color.clear.onChange(of: space.size, initial: true) { window = space.size }
-            }
-            .ignoresSafeArea()
+            Color.clear.ignoresSafeArea()
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { window = $0 }
+                .onGeometryChange(for: ClosedRange<CGFloat>?.self) { space in
+                    space.reservedRegions(kind: .division)
+                        .first { $0.isActive && $0.frame.height > $0.frame.width }
+                        .map { $0.frame.minX...$0.frame.maxX }
+                } action: { model.activeFold = $0 }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             // Only for the page's own fields. The address bar must never vanish from under its keyboard.

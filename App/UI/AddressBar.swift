@@ -15,12 +15,14 @@ struct AddressBar: View {
     private var small: Bool { tab.barCollapsed && !editing && model.isCompactLayout }
 
     var body: some View {
-        HStack(spacing: 8) {
-            if small {
-                pill
-            } else {
-                capsule
-                if editing { cancel }
+        GlassEffectContainer(spacing: 8) {
+            HStack(spacing: 8) {
+                if small {
+                    pill
+                } else {
+                    capsule
+                    if editing { cancel }
+                }
             }
         }
         .frame(maxWidth: .infinity)
@@ -227,8 +229,8 @@ private struct BarSurface: ViewModifier {
 
     @ViewBuilder func body(content: Content) -> some View {
         if floating {
-            // Backed, so the address stays readable over any page, light or dark.
-            content.background(Chrome.raised.opacity(0.72), in: Capsule()).glassEffect(.regular.interactive(), in: .capsule)
+            // Tinted, so the address stays readable over any page, light or dark.
+            content.glassEffect(.regular.tint(Chrome.raised.opacity(0.6)).interactive(), in: .capsule)
         } else {
             content.background(Chrome.raised, in: Capsule())
         }
@@ -257,7 +259,7 @@ private struct AddressLabel: View {
                 Text("Search or enter website").foregroundStyle(.secondary).lineLimit(1)
             }
         }
-        .frame(maxWidth: .infinity, alignment: tab.url == nil ? .leading : .center)
+        .frame(maxWidth: .infinity, alignment: tab.url == nil || AppModel.shared.activeFold != nil ? .leading : .center)
         .accessibilityHidden(true)
     }
 }

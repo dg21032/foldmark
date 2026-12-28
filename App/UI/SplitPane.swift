@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The page and, when open, its panel. The edge between them sits on the fold, and can be dragged to
-/// give either side more room. Side by side when the open phone is wide, stacked when it is tall.
+/// The page and, when open, its panel. The edge between them sits on the fold the system reports, and can be
+/// dragged to give either side more room. While the phone is partly folded it stays on the fold. Side by side when the open phone is wide, stacked when it is tall.
 struct SplitPane<Page: View, Side: View>: View {
     let window: CGSize
     let showsSide: Bool
@@ -16,11 +16,15 @@ struct SplitPane<Page: View, Side: View>: View {
         GeometryReader { space in
             let area = space.frame(in: .global)
             let stacked = window.height > window.width
-            let edge = showsSide ? edge(in: area, stacked: stacked) : (stacked ? area.height : area.width)
+            let fold = fold(in: space, stacked: stacked)
+            let gap = fold?.isActive == true ? max(fold?.length ?? 0, self.gap) : self.gap
+            let edge = showsSide ? edge(in: area, stacked: stacked, fold: fold, gap: gap) : (stacked ? area.height : area.width)
             ZStack(alignment: .topLeading) {
                 page.frame(width: stacked ? area.width : edge, height: stacked ? edge : area.height)
                 if showsSide {
                     handle(stacked: stacked, area: area)
+                        .opacity(fold?.isActive == true ? 0 : 1)
+                        .allowsHitTesting(fold?.isActive != true)
                         .frame(width: stacked ? area.width : gap, height: stacked ? gap : area.height)
                         .offset(x: stacked ? 0 : edge, y: stacked ? edge : 0)
                     side
@@ -35,12 +39,36 @@ struct SplitPane<Page: View, Side: View>: View {
         }
     }
 
-    /// Where the page ends, inside the area. The share is of the whole window, so a half is the fold itself.
-    private func edge(in area: CGRect, stacked: Bool) -> CGFloat {
+    private struct Fold {
+        let start: CGFloat
+        let length: CGFloat
+        let isActive: Bool
+        var middle: CGFloat { start + length / 2 }
+    }
+
+    /// The fold across this layout, in its own coordinates. Reported flat or folded; active only when folded.
+    private func fold(in space: GeometryProxy, stacked: Bool) -> Fold? {
+        space.reservedRegions(kind: .division, options: .includeInactive)
+            .first { stacked ? $0.frame.width > $0.frame.height : $0.frame.height > $0.frame.width }
+            .map { region in
+                Fold(start: stacked ? region.frame.minY : region.frame.minX,
+                     length: stacked ? region.frame.height : region.frame.width, isActive: region.isActive)
+            }
+    }
+
+    /// Where the page ends, inside the area. An even split is the fold itself; other shares are of the window.
+    private func edge(in area: CGRect, stacked: Bool, fold: Fold?, gap: CGFloat) -> CGFloat {
         let whole = stacked ? window.height : window.width
         let start = stacked ? area.minY : area.minX
         let length = stacked ? area.height : area.width
-        let wanted = (dragged ?? whole * look.split) - start - gap / 2
+        let wanted: CGFloat
+        if let fold, fold.isActive {
+            wanted = fold.middle - gap / 2
+        } else if let fold, dragged == nil, look.split == 0.5 {
+            wanted = fold.middle - gap / 2
+        } else {
+            wanted = (dragged ?? whole * look.split) - start - gap / 2
+        }
         // Room for writing above the keyboard, and never a sliver on either side.
         let smallest: CGFloat = stacked ? 250 : 240
         return max(min(wanted, length - gap - smallest), min(120, length / 3))

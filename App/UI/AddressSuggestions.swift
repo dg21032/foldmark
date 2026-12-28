@@ -43,7 +43,8 @@ struct AddressSuggestions: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.immediately)
-        .frame(maxWidth: 680)
+        .frame(maxWidth: model.activeFold.map { $0.lowerBound } ?? 680)
+        .frame(maxWidth: .infinity, alignment: model.activeFold == nil ? .center : .leading)
     }
 
     /// What pressing Go will do.

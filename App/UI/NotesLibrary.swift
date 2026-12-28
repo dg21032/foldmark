@@ -30,8 +30,8 @@ struct NotesLibrary: View {
             .navigationTitle("All notes")
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done", systemImage: "checkmark") { dismiss() }
                 }
                 ToolbarItem(placement: .primaryAction) {
                     ShareLink(item: model.notes.markdown(for: pages.flatMap { $0.notes })) {

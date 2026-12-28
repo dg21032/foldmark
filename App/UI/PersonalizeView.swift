@@ -23,9 +23,7 @@ struct PersonalizeSections: View {
                     if value != .photo || look.photo != nil { Text(value.title).tag(value) }
                 }
             }
-            PhotosPicker(selection: $picked, matching: .images) {
-                Label(look.photo == nil ? "Choose a photo" : "Change photo", systemImage: "photo")
-            }
+            PhotosPicker(look.photo == nil ? "Choose a photo" : "Change photo", selection: $picked, matching: .images)
             if look.photo != nil {
                 Button("Remove photo", systemImage: "trash", role: .destructive) { look.removePhoto() }
             }
@@ -105,7 +103,7 @@ struct PersonalizeScreen: View {
                 .navigationTitle("Personalize")
                 .toolbarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() } }
                 }
         }
     }

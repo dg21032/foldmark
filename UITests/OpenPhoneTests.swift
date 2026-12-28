@@ -86,7 +86,7 @@ final class OpenPhoneTests: XCTestCase {
         for name in ["address", "composer", "tabStrip", "splitHandle"] {
             let other = element(name)
             XCTAssertTrue(other.waitForExistence(timeout: 5), name)
-            for button in ["notes", "panel-focus", "panel-library", "tabs"] where element(button).exists {
+            for button in ["back", "notes", "panel-focus", "panel-library", "tabs"] where element(button).exists {
                 XCTAssertFalse(other.frame.intersects(element(button).frame), "\(name) overlaps \(button)")
             }
         }

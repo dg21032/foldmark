@@ -24,13 +24,12 @@ final class ContentBlocker {
             failure = "Ad blocking is not available."
             return
         }
-        store.lookUpContentRuleList(forIdentifier: identifier) { [weak self] found, _ in
-            Task { @MainActor in
-                if let found {
-                    self?.finish(found)
-                } else {
-                    await self?.compile()
-                }
+        let identifier = identifier
+        Task {
+            if let found = try? await store.contentRuleList(forIdentifier: identifier) {
+                finish(found)
+            } else {
+                await compile()
             }
         }
     }
@@ -44,14 +43,10 @@ final class ContentBlocker {
             failure = "The ad block list could not be read."
             return
         }
-        store.compileContentRuleList(forIdentifier: identifier, encodedContentRuleList: json) { [weak self] compiled, _ in
-            Task { @MainActor in
-                if let compiled {
-                    self?.finish(compiled)
-                } else {
-                    self?.failure = "The ad block list could not be compiled."
-                }
-            }
+        if let compiled = try? await store.compileContentRuleList(forIdentifier: identifier, encodedContentRuleList: json) {
+            finish(compiled)
+        } else {
+            failure = "The ad block list could not be compiled."
         }
     }
 

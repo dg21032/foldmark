@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The open tabs, always in view across the top of the open phone.
 struct TabStrip: View {
-    static let height: CGFloat = 40
+    static let height: CGFloat = 44
 
     @Environment(AppModel.self) private var model
 
@@ -88,7 +88,7 @@ private struct StripTab: View {
                     .labelStyle(.iconOnly)
                     .font(.caption2.weight(.bold))
                     .foregroundStyle(.secondary)
-                    .frame(width: 36)
+                    .frame(width: 44)
                     .frame(maxHeight: .infinity)
                     .contentShape(Rectangle())
             }
@@ -113,7 +113,7 @@ private struct StripTab: View {
     }
 }
 
-/// The open phone's frame: tabs, then back, forward and the address.
+/// The open phone's frame: tabs, then the address. Back and forward stay in the system's bar, as when closed.
 struct TopChrome: View {
     let tab: BrowserTab
     /// Space above for the clock when the open phone stands tall. The tabs share that row.
@@ -124,29 +124,11 @@ struct TopChrome: View {
     var body: some View {
         VStack(spacing: 4) {
             if Look.shared.showsTabStrip { TabStrip().padding(.trailing, sharesRow ? 122 : 0) }
-            HStack(spacing: 4) {
-                arrow("Back", "chevron.backward", enabled: tab.canGoBack, id: "back") { tab.goBack() }
-                arrow("Forward", "chevron.forward", enabled: tab.canGoForward, id: "forward") { tab.goForward() }
-                AddressBar(tab: tab).padding(.leading, 4)
-            }
+            AddressBar(tab: tab)
         }
         .padding(.horizontal, 12)
-        .padding(.top, sharesRow ? 24 - statusHeight : 4)
+        .padding(.top, sharesRow ? 20 - statusHeight : 4)
         .padding(.bottom, 8)
-    }
-
-    private func arrow(_ title: String, _ symbol: String, enabled: Bool, id: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.body.weight(.medium))
-                .foregroundStyle(enabled ? Color.primary : Color.primary.opacity(0.25))
-                .frame(width: 44, height: AddressBar.height)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
-        .accessibilityLabel(title)
-        .accessibilityIdentifier(id)
     }
 }
 

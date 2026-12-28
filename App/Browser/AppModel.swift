@@ -88,6 +88,8 @@ final class AppModel {
 
     /// The note whose highlight was tapped on the page.
     var focusedNoteID: UUID?
+    /// Where an upright fold cuts the window while the phone is partly folded. Nil when flat or closed.
+    var activeFold: ClosedRange<CGFloat>?
     /// Set by the root view from the horizontal size class.
     var isCompactLayout = true
     var searchEngine: SearchEngine {

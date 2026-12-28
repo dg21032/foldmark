@@ -55,6 +55,9 @@ jobs:
           xcrun simctl ui "$HINGE_DEVICE" appearance light
           show -screen notes; sleep 5; hinge close --wait || true; sleep 2; hinge screenshot shots/fold-closed.png
           hinge open --wait || sleep 5; sleep 2; hinge screenshot shots/fold-open.png
+          for screen in notes start page; do show -screen $screen; sleep 5; hinge 100; sleep 3; hinge screenshot "shots/half-$screen.png"; hinge open; sleep 2; done
+          hinge orient landscape-left; show -screen notes; sleep 5; hinge 100; sleep 3; hinge screenshot shots/half-upright-notes.png; hinge open; sleep 1
+          xcrun simctl terminate "$HINGE_DEVICE" "$BUNDLE_ID"; hinge orient portrait; sleep 3; hinge screenshot shots/home-icon.png || true
       - name: Tap through the open phone
         if: success() || failure()
         run: |

@@ -89,8 +89,8 @@ struct StartContent: View {
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 24)
-            .frame(maxWidth: 680, alignment: .leading)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: model.activeFold.map { $0.lowerBound } ?? 680, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: model.activeFold == nil ? .center : .leading)
         }
         .scrollDismissesKeyboard(.immediately)
     }
