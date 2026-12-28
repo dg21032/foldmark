@@ -24,6 +24,30 @@ enum Demo {
                   anchor: nil, color: .blue)
     }
 
+    /// A few pages, folders and sections, for the full notebook.
+    static func addNotebook(to store: NoteStore) {
+        guard let page = PageKey(sampleURL) else { return }
+        store.keep(.summary, heading: "Brief summary", text: "Sample summary (demo mode, no model ran).\n- The library stays open late.\n- Money comes from the reserve fund.",
+                   url: sampleURL, title: sampleTitle)
+        store.keep(.answer, heading: "Who voted against it?", text: "Sample answer (demo mode, no model ran).", url: sampleURL, title: sampleTitle)
+        let questions = store.addSection("Follow up", to: page)
+        let tasks = store.add(text: "## Before Friday\n- [x] Read the report\n- [ ] Call the library #calls\n- [ ] Check the **budget** figures #council",
+                              url: sampleURL, title: sampleTitle, anchor: nil, color: .green, section: questions)
+        if let tasks { store.addComment("Ask for the hourly numbers too.", to: tasks.id) }
+        store.add(text: "", url: sampleURL, title: sampleTitle,
+                  anchor: TextAnchor(exact: "six weeks of public comment", prefix: "", suffix: ""), color: .green)
+        let folder = store.addFolder("Town council")
+        store.setFolder(folder, for: page)
+        for (address, title, text) in [("https://ferry.example/times", "Harbour ferry winter times", "Last boat is 21:40 #travel"),
+                                       ("https://recipes.example/bread", "Slow sourdough, step by step", "Try with rye next time #baking"),
+                                       ("https://council.example/budget", "Council budget papers", "Reserve fund is on page 12 #council")] {
+            guard let url = URL(string: address), let key = PageKey(url) else { continue }
+            store.add(text: text, url: url, title: title, anchor: nil, color: .blue)
+            if address.contains("council") { store.setFolder(folder, for: key) }
+            if address.contains("ferry") { store.setPinned(page: key, true) }
+        }
+    }
+
     static func addSites(to library: LibraryStore) {
         for (name, address) in [("Wikipedia", "https://www.wikipedia.org"), ("The Harrowgate Ledger", "https://example.com"),
                                 ("Weather", "https://weather.example"), ("Maps", "https://maps.example"),

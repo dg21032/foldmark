@@ -8,7 +8,6 @@ struct NotebookView: View {
 
     @Environment(AppModel.self) private var app
     @FocusState private var writing: Bool
-    @State private var deleted: Note?
     @State private var privateText: String?
     @State private var status: String?
 
@@ -27,33 +26,26 @@ struct NotebookView: View {
         return current
     }
 
-    private var notes: [Note] {
-        guard let url = tab.url, let page = PageKey(url) else { return [] }
-        return app.notes.notes(for: page)
-    }
+    private var pageKey: PageKey? { tab.url.flatMap { PageKey($0) } }
+
+    private var hasNotes: Bool { pageKey.map { !app.notes.notes(for: $0).isEmpty } ?? false }
+
+    /// Results live in the notebook's sections once kept. These are for private tabs, or when keeping is off.
+    private var showsResults: Bool { tab.isPrivate || !app.keepsAnswers }
 
     private var canWrite: Bool {
-        tab.url.flatMap { PageKey($0) } != nil && tab.verdict == .allow && tab.error == nil
+        pageKey != nil && tab.verdict == .allow && tab.error == nil
     }
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 14) {
-                if canWrite { actions }
-                unavailable
-                ai
-                notices
-                ForEach(notes) { note in
-                    NoteCard(note: note, tab: tab, missing: tab.missingHighlights.contains(note.id),
-                             focused: app.focusedNoteID == note.id) { delete(note) }
-                }
-                if notes.isEmpty && !hasAI { empty }
+        VStack(spacing: 0) {
+            if canWrite { actions.padding(.horizontal, 16).padding(.vertical, 8) }
+            if canWrite, let pageKey, let url = tab.url {
+                NotebookPageView(key: pageKey, url: url, title: tab.title, tab: tab) { top }
+            } else {
+                ScrollView { empty.padding(16) }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .animation(.snappy, value: notes.map(\.id))
         }
-        .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if canWrite { composer }
         }
@@ -62,7 +54,6 @@ struct NotebookView: View {
         .onChange(of: key, initial: true) { _, newKey in
             state.pageChanged(to: newKey)
             status = nil
-            deleted = nil
         }
         .onChange(of: tab.article == nil, initial: true) { _, loading in
             if !loading { notebook.dropStale() }
@@ -72,6 +63,14 @@ struct NotebookView: View {
             Button("Keep note") { if let privateText { keep(privateText) } }
             Button("Cancel", role: .cancel) {}
         }
+    }
+
+    /// What is new or under way, above the sections.
+    @ViewBuilder private var top: some View {
+        unavailable
+        ai
+        notices
+        if !hasNotes && !hasAI { empty }
     }
 
     // MARK: Actions
@@ -121,7 +120,11 @@ struct NotebookView: View {
     // MARK: AI
 
     private var hasAI: Bool {
-        running != nil || !(results?.summaries.isEmpty ?? true) || !(results?.exchanges.isEmpty ?? true) || results?.framing != nil
+        running != nil || showsResults && hasResults
+    }
+
+    private var hasResults: Bool {
+        !(results?.summaries.isEmpty ?? true) || !(results?.exchanges.isEmpty ?? true) || results?.framing != nil
     }
 
     @ViewBuilder private var ai: some View {
@@ -130,13 +133,13 @@ struct NotebookView: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
-        if let text = results?.summaries[state.style], running?.mode != .summary {
+        if showsResults, let text = results?.summaries[state.style], running?.mode != .summary {
             AnswerCard(title: "Summary", text: text) { save(text) }
         }
-        if let report = results?.framing, running?.mode != .framing {
+        if showsResults, let report = results?.framing, running?.mode != .framing {
             FramingCard(report: report, tab: tab, page: results) { save(report.plainText) }
         }
-        ForEach(results?.exchanges ?? []) { exchange in
+        ForEach(showsResults ? results?.exchanges ?? [] : []) { exchange in
             AnswerCard(title: exchange.question, text: exchange.answer) {
                 save(exchange.question + "\n\n" + exchange.answer)
             }
@@ -156,7 +159,7 @@ struct NotebookView: View {
             }
             .font(.subheadline)
         }
-        if hasAI {
+        if showsResults && hasResults {
             Text("Made on this iPhone by Apple Intelligence. Check anything important.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -172,18 +175,6 @@ struct NotebookView: View {
         if let status {
             Text(status).font(.footnote).foregroundStyle(.secondary)
         }
-        if let note = deleted {
-            HStack {
-                Text("Note deleted")
-                Spacer()
-                Button("Undo") {
-                    app.notes.restore(note)
-                    deleted = nil
-                }
-                .buttonStyle(.borderless)
-            }
-            .font(.subheadline)
-        }
     }
 
     private var empty: some View {
@@ -195,11 +186,6 @@ struct NotebookView: View {
                 .foregroundStyle(.secondary)
         }
         .padding(.top, 8)
-    }
-
-    private func delete(_ note: Note) {
-        app.notes.delete(note.id)
-        deleted = note
     }
 
     // MARK: Composer
@@ -215,6 +201,10 @@ struct NotebookView: View {
                 .accessibilityIdentifier("composer")
             if writing || !trimmed.isEmpty {
                 HStack(spacing: 8) {
+                    Button("Open in the editor", systemImage: "arrow.up.left.and.arrow.down.right") { openEditor() }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .accessibilityIdentifier("composerExpand")
                     Spacer()
                     Button("Ask", systemImage: "text.bubble") {
                         let question = trimmed
@@ -223,7 +213,7 @@ struct NotebookView: View {
                         notebook.ask(question)
                     }
                     .buttonStyle(.bordered)
-                    .disabled(!ready)
+                    .disabled(!ready || trimmed.isEmpty)
                     .accessibilityIdentifier("composerAsk")
                     Button("Save note", systemImage: "checkmark") {
                         save(trimmed)
@@ -231,11 +221,11 @@ struct NotebookView: View {
                         writing = false
                     }
                     .buttonStyle(.borderedProminent)
+                    .disabled(trimmed.isEmpty)
                     .accessibilityIdentifier("composerSave")
                 }
                 .controlSize(.small)
                 .buttonBorderShape(.capsule)
-                .disabled(trimmed.isEmpty)
             }
         }
         .padding(.horizontal, 16)
@@ -248,6 +238,14 @@ struct NotebookView: View {
         .padding(.vertical, 8)
         .background(Color(uiColor: .systemBackground), ignoresSafeAreaEdges: .bottom)
         .animation(.snappy(duration: 0.2), value: writing)
+    }
+
+    private func openEditor() {
+        guard let url = tab.url else { return }
+        let text = app.composerText
+        app.composerText = ""
+        writing = false
+        app.writeNote(url: url, title: tab.title, text: text, isPrivate: tab.isPrivate)
     }
 
     private func save(_ text: String) {
@@ -291,76 +289,6 @@ private struct ChipStyle: LabelStyle {
     }
 }
 
-/// The look shared by everything in the notebook.
-private struct Card: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-    }
-}
-
-/// A note as it would sit in a margin: the passage behind a stripe of its colour, then your words.
-private struct NoteCard: View {
-    let note: Note
-    let tab: BrowserTab
-    let missing: Bool
-    let focused: Bool
-    let delete: () -> Void
-
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        Button(action: open) {
-            HStack(alignment: .top, spacing: 12) {
-                RoundedRectangle(cornerRadius: 2).fill(note.color.swatch).frame(width: 4)
-                VStack(alignment: .leading, spacing: 6) {
-                    if let anchor = note.anchor {
-                        Text(anchor.exact)
-                            .font(.system(.subheadline, design: .serif))
-                            .foregroundStyle(note.text.isEmpty ? .primary : .secondary)
-                            .lineLimit(5)
-                    }
-                    if !note.text.isEmpty { Text(note.text) }
-                    if missing {
-                        Text("Text has changed on the page").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .modifier(Card())
-            .overlay {
-                if focused {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(note.color.swatch, lineWidth: 2)
-                }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .multilineTextAlignment(.leading)
-        .contextMenu {
-            Button("Edit", systemImage: "pencil") { app.edit(note) }
-            Button("Copy", systemImage: "doc.on.doc") {
-                UIPasteboard.general.string = [note.anchor?.exact, note.text].compactMap { $0 }
-                    .filter { !$0.isEmpty }.joined(separator: "\n\n")
-            }
-            Button("Delete", systemImage: "trash", role: .destructive, action: delete)
-        }
-        .accessibilityHint(note.anchor == nil ? "Edits this note" : "Shows this highlight on the page")
-    }
-
-    private func open() {
-        app.focusedNoteID = note.id
-        if note.anchor != nil {
-            tab.scrollToHighlight(note.id)
-        } else {
-            app.edit(note)
-        }
-    }
-}
-
 private struct AnswerCard: View {
     let title: String
     let text: String
@@ -373,7 +301,7 @@ private struct AnswerCard: View {
             AssistantText(text: text)
             CardButtons(text: text, saved: $saved, save: save)
         }
-        .modifier(Card())
+        .modifier(NotebookCard())
     }
 }
 
@@ -420,7 +348,7 @@ private struct WorkingCard: View {
                 AssistantText(text: text)
             }
         }
-        .modifier(Card())
+        .modifier(NotebookCard())
     }
 }
 
@@ -430,12 +358,28 @@ private struct FramingCard: View {
     let page: PageResults?
     let save: () -> Void
 
-    @Environment(AppModel.self) private var app
     @State private var saved = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Bias check").font(.subheadline.weight(.semibold))
+            BiasDetails(report: report, tab: tab, page: page)
+            CardButtons(text: report.plainText, saved: $saved, save: save)
+        }
+        .modifier(NotebookCard())
+    }
+}
+
+/// A bias check with quotes that can be tapped to find them on the page.
+struct BiasDetails: View {
+    let report: BiasReport
+    let tab: BrowserTab
+    let page: PageResults?
+
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
             line("Kind of piece", report.kind.prefix(1).uppercased() + report.kind.dropFirst())
             line("Main claim", report.mainClaim)
             if report.examples.isEmpty {
@@ -459,9 +403,7 @@ private struct FramingCard: View {
                 line("Not represented", report.missingPerspectives.joined(separator: "; "))
             }
             Text(report.limits).font(.caption).foregroundStyle(.secondary)
-            CardButtons(text: report.plainText, saved: $saved, save: save)
         }
-        .modifier(Card())
     }
 
     private func line(_ title: String, _ text: String) -> some View {
@@ -485,36 +427,6 @@ private struct FramingCard: View {
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 400_000_000)
             tab.scrollToHighlight(note.id)
-        }
-    }
-}
-
-struct NoteSummary: View {
-    let note: Note
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            RoundedRectangle(cornerRadius: 2).fill(note.color.swatch).frame(width: 4)
-            VStack(alignment: .leading, spacing: 4) {
-                if let anchor = note.anchor {
-                    Text(anchor.exact).font(.system(.subheadline, design: .serif)).foregroundStyle(.secondary).lineLimit(3)
-                }
-                if !note.text.isEmpty { Text(note.text) }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .contentShape(Rectangle())
-    }
-}
-
-extension HighlightColor {
-    var swatch: Color {
-        switch self {
-        case .yellow: return Color("Highlighter")
-        case .green: return .green
-        case .blue: return .blue
-        case .pink: return .pink
         }
     }
 }

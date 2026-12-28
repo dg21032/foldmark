@@ -61,7 +61,9 @@ struct BrowserScreen: View {
                 tab.updateFinding()
             }
         }
-        .fullScreenCover(isPresented: tabsBinding) { TabsScreen() }
+        .fullScreenCover(item: coverBinding) { screen in
+            if screen == .tabs { TabsScreen() } else { NotesLibrary() }
+        }
         .background { KeyboardShortcuts() }
         .sheet(item: sheetBinding) { sheet in
             SheetContent(sheet: sheet)
@@ -88,9 +90,18 @@ struct BrowserScreen: View {
         }
     }
 
-    private var tabsBinding: Binding<Bool> {
-        Binding(get: { model.screen == .tabs && !model.isEditingNote },
-                set: { if !$0 && model.screen == .tabs { model.screen = nil } })
+    /// The tabs and the full notebook take the whole screen. The notebook presents the note editor itself.
+    private var coverBinding: Binding<AppScreen?> {
+        Binding(
+            get: {
+                switch model.screen {
+                case .tabs: return model.isEditingNote ? nil : .tabs
+                case .allNotes: return .allNotes
+                default: return nil
+                }
+            },
+            set: { if $0 == nil && (model.screen == .allNotes || model.screen == .tabs) { model.screen = nil } }
+        )
     }
 
     private var bars: BrowserToolbar {
@@ -121,6 +132,7 @@ struct BrowserScreen: View {
         Binding(
             get: {
                 // The editor is presented from the root, so folding the phone does not dismiss it.
+                if model.screen == .allNotes { return nil }
                 if model.isEditingNote { return .editor }
                 if model.screen == .tabs { return nil }
                 if let screen = model.screen { return .screen(screen) }
@@ -179,9 +191,8 @@ private struct SheetContent: View {
 
     @ViewBuilder private func screenView(_ screen: AppScreen) -> some View {
         switch screen {
-        case .tabs: EmptyView() // presented full screen
+        case .tabs, .allNotes: EmptyView() // presented full screen
         case .settings: SettingsScreen()
-        case .allNotes: NotesLibrary()
         case .personalize: PersonalizeScreen()
         }
     }
@@ -202,10 +213,14 @@ struct PanelView: View {
                 }
                 Spacer()
                 if panel == .notebook {
-                    Button("All notes", systemImage: "books.vertical") { model.show(.allNotes) }
+                    Button("All notes", systemImage: "books.vertical") {
+                        model.notebookPage = model.tabs.selected.url.flatMap { PageKey($0) }.flatMap { model.notes.notes(for: $0).isEmpty ? nil : $0 }
+                        model.show(.allNotes)
+                    }
                         .labelStyle(.iconOnly)
                         .buttonStyle(.plain)
                         .frame(width: 44, height: 44)
+                        .accessibilityIdentifier("allNotes")
                 }
                 Button("Close", systemImage: "xmark") { model.closePanel() }
                     .labelStyle(.iconOnly)

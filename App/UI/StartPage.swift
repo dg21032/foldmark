@@ -138,7 +138,15 @@ struct StartContent: View {
         let pages = Array(model.notes.pages.prefix(4))
         if !pages.isEmpty && !tab.isPrivate {
             VStack(alignment: .leading, spacing: 14) {
-                heading("From your notebook")
+                HStack {
+                    heading("From your notebook")
+                    Spacer()
+                    Button("See all") {
+                        model.notebookPage = nil
+                        model.show(.allNotes)
+                    }
+                    .font(.subheadline)
+                }
                 VStack(spacing: 0) {
                     ForEach(pages) { page in
                         PageRow(title: page.title, url: page.url) { model.go(to: page.url) }

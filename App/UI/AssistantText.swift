@@ -15,11 +15,16 @@ struct AssistantText: View {
             if line.hasPrefix("- ") || line.hasPrefix("* ") { return "• " + String(line.dropFirst(2)) }
             return line
         }
-        let source = lines.joined(separator: "\n")
+        return AssistantText.inline(lines.joined(separator: "\n"), links: false)
+    }
+
+    /// Bold, italics and code. Links only in what the person wrote.
+    static func inline(_ source: String, links: Bool) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         guard var result = try? AttributedString(markdown: source, options: options) else {
             return AttributedString(source)
         }
+        if links { return result }
         let linked = result.runs.filter { $0.link != nil }.map { $0.range }
         for range in linked {
             result[range].link = nil

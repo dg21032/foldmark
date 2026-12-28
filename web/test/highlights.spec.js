@@ -58,3 +58,19 @@ test("tap posts, scrollTo works, and content changes re-anchor", async ({ page, 
   await page.evaluate(() => (one.innerHTML = "Rewritten. <b>Bring</b> a coat."));
   await expect.poll(async () => (await selected(page)).find((s) => s[0] === "foldmark-yellow")?.[1]).toBe("Bring a coat");
 });
+
+test("places follow the page and name the heading above", async ({ page, open }) => {
+  await open(`<h1>Harbour</h1><p>First words here.</p><h2>The  <b>ferry</b></h2><p>Second words here.</p>
+    <h2 style="display:none">Hidden</h2><p>Third words here.</p>`);
+  await render(page, [
+    { id: "c", color: "pink", anchor: { exact: "Third words", prefix: "", suffix: "" } },
+    { id: "a", color: "pink", anchor: { exact: "First words", prefix: "", suffix: "" } },
+    { id: "x", color: "pink", anchor: { exact: "nowhere", prefix: "", suffix: "" } },
+    { id: "b", color: "pink", anchor: { exact: "Second words", prefix: "", suffix: "" } },
+  ]);
+  expect(await page.evaluate(() => Foldmark.highlights.places())).toEqual([
+    { id: "a", heading: "Harbour" },
+    { id: "b", heading: "The ferry" },
+    { id: "c", heading: "The ferry" },
+  ]);
+});

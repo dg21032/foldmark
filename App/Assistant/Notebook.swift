@@ -23,6 +23,17 @@ struct Notebook {
         return (url, article)
     }
 
+    /// Results stay in the notebook under their page, except from private tabs or when that is turned off.
+    private static func keep(_ kind: NoteKind, heading: String, text: String, tab: BrowserTab, url: URL, article: Article) {
+        guard !tab.isPrivate, AppModel.shared.keepsAnswers else { return }
+        AppModel.shared.notes.keep(kind, heading: heading, text: text, url: url,
+                                   title: article.title.isEmpty ? tab.title : article.title)
+    }
+
+    static func heading(for style: SummaryStyle) -> String {
+        style == .simple ? "Summary in plain words" : style.title + " summary"
+    }
+
     func summarize(_ style: SummaryStyle) {
         guard let key = Notebook.key(for: tab) else { return }
         let (tab, assistant, state) = (self.tab, self.assistant, self.state)
@@ -36,6 +47,7 @@ struct Notebook {
             }
             try Task.checkCancellation()
             state.save(key: key, tab: tab, url: url, article: article) { $0.summaries[style] = last }
+            Notebook.keep(.summary, heading: Notebook.heading(for: style), text: last, tab: tab, url: url, article: article)
         }
     }
 
@@ -56,6 +68,7 @@ struct Notebook {
                 state.save(key: key, tab: tab, url: url, article: article) {
                     $0.exchanges.append(Exchange(question: asked, answer: last))
                 }
+                Notebook.keep(.answer, heading: asked, text: last, tab: tab, url: url, article: article)
             } catch {
                 // Give the question back so it can be sent again.
                 if !Task.isCancelled && Notebook.key(for: tab) == key { app.restoreDraft(asked, key: key) }
@@ -72,6 +85,7 @@ struct Notebook {
             let report = try await assistant.biasReport(for: article)
             try Task.checkCancellation()
             state.save(key: key, tab: tab, url: url, article: article) { $0.framing = report }
+            Notebook.keep(.bias, heading: "", text: report.plainText, tab: tab, url: url, article: article)
         }
     }
 

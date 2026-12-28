@@ -12,6 +12,7 @@ struct SettingsScreen: View {
             Form {
                 PersonalizeSections()
                 SearchSection()
+                NotebookSection()
                 delaySection
                 globalSection
                 sitesSection
@@ -114,6 +115,21 @@ private struct SearchSection: View {
             Text("Search")
         } footer: {
             Text("Suggestions send what you type to \(model.searchEngine.name). Never in private tabs.")
+        }
+    }
+}
+
+private struct NotebookSection: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        Section {
+            Toggle("Keep summaries and answers", isOn: $model.keepsAnswers)
+        } header: {
+            Text("Notebook")
+        } footer: {
+            Text("They are saved with your notes on this iPhone. Never from private tabs.")
         }
     }
 }

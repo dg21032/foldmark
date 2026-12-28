@@ -26,6 +26,7 @@ struct NoteDraft: Identifiable {
     var anchor: TextAnchor?
     let url: URL
     let title: String
+    var section: UUID?
 }
 
 @MainActor @Observable
@@ -47,11 +48,28 @@ final class AppModel {
             editingNoteID = nil
             noteText = ""
             noteColor = .yellow
+            noteSection = noteDraft?.section
             draftIsPrivate = tabs.selected.isPrivate
         }
     }
     private(set) var editingNoteID: UUID?
     var noteText = ""
+    var noteSection: UUID?
+    /// A comment being written. Here so that folding the phone keeps it.
+    var commentingNoteID: UUID? { didSet { if commentingNoteID != oldValue { commentText = "" } } }
+    var commentText = ""
+    /// The last note deleted, for Undo.
+    private(set) var deletedNote: Note?
+    /// The full notebook: what is searched for, which page is open, and which folders are shut.
+    var notebookQuery = ""
+    var notebookPage: PageKey?
+    var shutFolders: Set<String> = []
+    /// A section the notebook should open and go to.
+    var notebookTarget: String?
+    /// Whether summaries, answers and bias checks are kept in the notebook.
+    var keepsAnswers: Bool {
+        didSet { if !AppModel.isDemo { UserDefaults.standard.set(!keepsAnswers, forKey: "dropsAnswers") } }
+    }
     /// What is half written in the notebook, by page, so it can't end up on another one.
     /// Private tabs have their own, dropped when the tab closes.
     private var drafts: [String: String] = [:]
@@ -128,6 +146,7 @@ final class AppModel {
         self.tabs = TabStore(context: context, session: session)
         self.assistant = PageAssistant()
         let stored = demo ? nil : UserDefaults.standard.string(forKey: "searchEngine")
+        self.keepsAnswers = demo || !UserDefaults.standard.bool(forKey: "dropsAnswers")
         self.showsSearchSuggestions = demo || !UserDefaults.standard.bool(forKey: "hidesSearchSuggestions")
         self.searchEngine = stored.flatMap { SearchEngine(rawValue: $0) } ?? .google
 
@@ -163,6 +182,11 @@ final class AppModel {
             if name == "typing" { beginAddressEditing() }
             return
         }
+        if name == "allnotes" {
+            Demo.addNotebook(to: notes)
+            screen = .allNotes
+        }
+        if name == "sections" { Demo.addNotebook(to: notes) }
         if name == "blocked" {
             features.blockHost(Demo.blockedURL.host ?? "")
             tabs.selected.load(Demo.blockedURL)
@@ -170,7 +194,7 @@ final class AppModel {
         }
         tabs.selected.load(Demo.sampleURL)
         switch name {
-        case "notes", "notebook": panel = .notebook
+        case "notes", "sections": panel = .notebook
         case "assistant":
             panel = .notebook
             Task { [weak self] in
@@ -278,7 +302,49 @@ final class AppModel {
         noteDraft = nil
         noteText = note.text
         noteColor = note.color
+        noteSection = note.sectionID
         editingNoteID = note.id
+    }
+
+    /// Opens the full editor on a new note, with anything already written.
+    func writeNote(url: URL, title: String, section: UUID? = nil, text: String = "", isPrivate: Bool = false) {
+        noteDraft = NoteDraft(anchor: nil, url: url, title: title, section: section)
+        noteText = text
+        draftIsPrivate = isPrivate
+    }
+
+    func delete(_ note: Note) {
+        notes.delete(note.id)
+        deletedNote = note
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 10_000_000_000)
+            if self?.deletedNote?.id == note.id { self?.deletedNote = nil }
+        }
+    }
+
+    func undoDelete() {
+        guard let note = deletedNote else { return }
+        notes.restore(note)
+        deletedNote = nil
+    }
+
+    /// Goes to a highlight, opening its page first when another one is showing.
+    func showOnPage(_ note: Note) {
+        let tab = tabs.selected
+        focusedNoteID = note.id
+        if tab.url.flatMap({ PageKey($0) }) == note.pageKey {
+            screen = nil
+            tab.scrollToHighlight(note.id)
+        } else {
+            open(note.pageURL, inNewTab: tab.url != nil)
+            tabs.selected.pendingHighlight = note.id
+        }
+    }
+
+    func showTag(_ tag: String) {
+        notebookQuery = "#" + tag
+        notebookPage = nil
+        show(.allNotes)
     }
 
     func endNoteEditing() {
@@ -318,6 +384,10 @@ final class AppModel {
         panel = .notebook
         if !isCompactLayout { keepsNotebookOpen = true }
         let state = assistant.panelState
+        if let url = tab.url, let page = PageKey(url), notes.notes(for: page).contains(where: { $0.kind == .summary }) {
+            notebookTarget = "summary"
+            return
+        }
         guard assistant.availability == .ready, let key = Notebook.key(for: tab), state.running?.key != key,
               state.pages[key]?.summaries.isEmpty ?? true else { return }
         Notebook(tab: tab).summarize(.brief)

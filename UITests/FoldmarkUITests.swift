@@ -99,7 +99,7 @@ final class FoldmarkUITests: XCTestCase {
         composer.typeText(text)
         save("notebook-typing")
         element("composerSave").tap()
-        let listed = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        let listed = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
         XCTAssertTrue(listed.waitForExistence(timeout: 5), "The saved note should appear in the notebook")
     }
 

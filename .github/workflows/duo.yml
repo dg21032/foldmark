@@ -1,7 +1,8 @@
 name: Duo
+# Pushes to notes* branches build and check only the notebook, for quick rounds. Run by hand, or from duo-*, it checks everything.
 # All app tests, on one Mac: an iPhone Duo simulator that is really opened, turned, folded and closed.
 on:
-  push: { branches: ['duo-*'] }
+  push: { branches: ['duo-*', 'notes*'] }
   workflow_dispatch:
 permissions: { contents: read }
 concurrency:
@@ -12,7 +13,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 75
     permissions: { contents: read } # it runs someone else's script
-    env: { BUNDLE_ID: com.dg21032.foldmark, TEAM_ID: "" }
+    env: { BUNDLE_ID: com.dg21032.foldmark, TEAM_ID: "", QUICK: "${{ github.event_name == 'push' && startsWith(github.ref_name, 'notes') }}" }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
@@ -37,7 +38,30 @@ jobs:
           xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/Foldmark.app
           xcrun simctl launch "$id" "$BUNDLE_ID" -demo; sleep 8
           tools/hinge/bin/hinge open --wait
+      - name: Notebook, quickly
+        if: env.QUICK == 'true'
+        run: |
+          set -o pipefail
+          mkdir -p shots
+          hinge() { tools/hinge/bin/hinge "$@"; }
+          show() { xcrun simctl launch --terminate-running-process "$HINGE_DEVICE" "$BUNDLE_ID" -demo -screen "$1"; sleep 5; }
+          for pose in "book portrait" "upright landscape-left"; do
+            set -- $pose
+            hinge orient "$2"; sleep 1
+            for screen in sections allnotes; do show $screen; hinge screenshot "shots/$1-$screen.png"; done
+          done
+          hinge orient portrait
+          ( n=100; while true; do n=$((n+1)); hinge screenshot "shots/tap-$n.png" >/dev/null 2>&1; sleep 2; done ) &
+          camera=$!
+          run() { xcodebuild test-without-building -project Foldmark.xcodeproj -scheme Foldmark -derivedDataPath build \
+            -destination "id=$HINGE_DEVICE" "$@" CODE_SIGNING_ALLOWED=NO 2>&1 | tee test.log | grep -E "Test Case|error:|Executed|FAILED|SUCCEEDED" || failed=1; }
+          run -only-testing:FoldmarkUITests/NotebookTests
+          kill $camera || true
+          hinge close --wait || sleep 5
+          run -only-testing:FoldmarkUITests/NotebookTests -only-testing:FoldmarkUITests/FoldmarkUITests/testAddedNoteIsListed
+          [ -z "$failed" ]
       - name: Screenshots closed, open, turned and folded
+        if: env.QUICK != 'true'
         run: |
           mkdir -p shots
           hinge() { tools/hinge/bin/hinge "$@"; }
@@ -59,7 +83,7 @@ jobs:
           hinge orient landscape-left; show -screen notes; sleep 5; hinge 100; sleep 3; hinge screenshot shots/half-upright-notes.png; hinge open; sleep 1
           xcrun simctl terminate "$HINGE_DEVICE" "$BUNDLE_ID"; hinge orient portrait; sleep 3; hinge screenshot shots/home-icon.png || true
       - name: Tap through the open phone
-        if: success() || failure()
+        if: (success() || failure()) && env.QUICK != 'true'
         run: |
           set -o pipefail
           # The test runner's own screenshots are black on the inner display, so photograph it from here.
@@ -68,7 +92,7 @@ jobs:
           run() { xcodebuild test-without-building -project Foldmark.xcodeproj -scheme Foldmark -derivedDataPath build \
             -destination "id=$HINGE_DEVICE" "$@" CODE_SIGNING_ALLOWED=NO 2>&1 | tee test.log | grep -E "Test Case|error:|INK|Executed|FAILED|SUCCEEDED" || failed=1; }
           tools/hinge/bin/hinge orient portrait; sleep 1
-          run -only-testing:FoldmarkUITests/OpenPhoneTests -only-testing:FoldmarkUITests/FoldmarkUITests/testPageSizeFromTheMenu
+          run -only-testing:FoldmarkUITests/OpenPhoneTests -only-testing:FoldmarkUITests/NotebookTests -only-testing:FoldmarkUITests/FoldmarkUITests/testPageSizeFromTheMenu
           tools/hinge/bin/hinge orient landscape-left; sleep 1
           run -only-testing:FoldmarkUITests/OpenPhoneTests/testNothingOverlapsTheButtons -only-testing:FoldmarkUITests/OpenPhoneTests/testTabStripAndPanels \
             -only-testing:FoldmarkUITests/OpenPhoneTests/testNotebookMeetsTheFold
@@ -76,7 +100,7 @@ jobs:
           xcrun simctl launch "$HINGE_DEVICE" "$BUNDLE_ID" -demo; sleep 3
           tools/hinge/bin/hinge orient portrait; tools/hinge/bin/hinge close --wait || sleep 5
           tools/hinge/bin/hinge posture
-          run -only-testing:FoldmarkUITests/FoldmarkUITests
+          run -only-testing:FoldmarkUITests/FoldmarkUITests -only-testing:FoldmarkUITests/NotebookTests
           [ -z "$failed" ]
       - if: always()
         run: |

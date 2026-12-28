@@ -34,6 +34,7 @@ function install() {
     highlights: {
       selectionAnchor: when(highlights.selectionAnchor, null),
       render: (items) => (html ? highlights.render(items) : (items || []).map((i) => i.id)),
+      places: when(highlights.places, []),
       scrollTo: when(highlights.scrollTo, false),
     },
     picker: { start: when(() => picker.start()), stop: when(() => picker.stop()) },

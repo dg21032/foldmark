@@ -189,6 +189,25 @@ export const highlights = {
     }
   },
 
+  // The highlights in page order, each with the nearest heading above it.
+  places() {
+    try {
+      const ordered = [...found].sort((a, b) => a.range.compareBoundaryPoints(Range.START_TO_START, b.range));
+      if (!ordered.length) return [];
+      const headings = [...document.querySelectorAll("h1,h2,h3,h4")].filter(
+        (h) => !h.closest(IGNORE) && h.checkVisibility() && normalise(h.textContent).trim(),
+      );
+      let next = 0;
+      let heading = null;
+      return ordered.map(({ id, range }) => {
+        while (next < headings.length && range.comparePoint(headings[next], 0) < 0) heading = headings[next++];
+        return { id, heading: heading ? normalise(heading.textContent).trim().slice(0, 120) : null };
+      });
+    } catch (error) {
+      return [];
+    }
+  },
+
   scrollTo: (id) => {
     try {
       const hit = found.find((f) => f.id === id);

@@ -47,6 +47,8 @@ final class BrowserTab: NSObject, Identifiable {
     private(set) var article: Article?
     var isReading: Bool = false
     private(set) var missingHighlights: Set<UUID> = []
+    /// A highlight to go to as soon as it is on the page.
+    @ObservationIgnored var pendingHighlight: UUID?
     private(set) var isPicking: Bool = false
     /// The address bar shrinks while reading down a page.
     var barCollapsed: Bool = false
@@ -671,9 +673,21 @@ final class BrowserTab: NSObject, Identifiable {
             return ["id": note.id.uuidString, "anchor": fields, "color": note.color.rawValue]
         }
         Task {
-            let value = await run("return Foldmark.highlights.render(items)", ["items": items])
-            guard current == url, let missing = value as? [String] else { return }
+            let value = await run("""
+                const missing = Foldmark.highlights.render(items);
+                return { missing, places: Foldmark.highlights.places() };
+                """, ["items": items])
+            guard current == url, let result = value as? [String: Any], let missing = result["missing"] as? [String] else { return }
             missingHighlights = Set(missing.compactMap { UUID(uuidString: $0) })
+            let places = (result["places"] as? [[String: Any]] ?? []).compactMap { place -> (id: UUID, heading: String?)? in
+                guard let id = (place["id"] as? String).flatMap({ UUID(uuidString: $0) }) else { return nil }
+                return (id: id, heading: place["heading"] as? String)
+            }
+            context.notes.setPlaces(places)
+            if let wanted = pendingHighlight, places.contains(where: { $0.id == wanted }) {
+                pendingHighlight = nil
+                scrollToHighlight(wanted)
+            }
         }
     }
 
