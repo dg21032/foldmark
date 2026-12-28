@@ -160,6 +160,11 @@ final class FoldmarkUITests: XCTestCase {
         let firstSwitch = app.switches.firstMatch
         if !firstSwitch.waitForExistence(timeout: 10) { app.swipeUp() }
         XCTAssertTrue(firstSwitch.waitForExistence(timeout: 5), "The focus panel should list bans as switches")
+        // It can be there but below the edge of the sheet.
+        for _ in 0..<4 where firstSwitch.frame.maxY > app.windows.firstMatch.frame.maxY - 60 {
+            element("focusPanel").swipeUp(velocity: .slow)
+            sleep(1)
+        }
         let before = String(describing: firstSwitch.value)
         // The middle of the row is its label, so tap the switch itself.
         firstSwitch.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()

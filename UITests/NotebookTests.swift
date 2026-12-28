@@ -54,8 +54,11 @@ final class NotebookTests: XCTestCase {
         launch("sections")
         XCTAssertTrue(element("part-summary").waitForExistence(timeout: 15))
         let comment = element("comment")
-        reach(comment)
-        sleep(1)
+        // It can be there but behind the writing box.
+        for _ in 0..<4 where comment.frame.maxY > element("composer").frame.minY {
+            element("notebook").swipeUp(velocity: .slow)
+            sleep(1)
+        }
         comment.tap()
         let field = element("commentText")
         XCTAssertTrue(field.waitForExistence(timeout: 5), "Comment should open a box on the note")
@@ -115,7 +118,10 @@ final class NotebookTests: XCTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.typeText("Kitchen")
         app.alerts.buttons["Save"].tap()
-        XCTAssertTrue(element("group-Kitchen").waitForExistence(timeout: 5), "A new folder should be listed")
+        XCTAssertTrue(name.waitForNonExistence(timeout: 5))
+        for _ in 0..<4 where !element("group-Kitchen").exists { element("group-Town council").swipeUp() }
+        XCTAssertTrue(element("group-Kitchen").exists, "A new folder should be listed")
+        for _ in 0..<4 where !element("tag-council").isHittable { element("group-Kitchen").swipeDown() }
         element("tag-council").tap()
         XCTAssertTrue(ferry.waitForNonExistence(timeout: 5), "A tag should narrow the list down")
         words("Council budget papers").tap()
@@ -142,7 +148,7 @@ final class NotebookTests: XCTestCase {
         words("Snowy owl").tap()
         XCTAssertTrue(element("notebookTrail").waitForExistence(timeout: 8), "The page should say where it is")
         XCTAssertEqual(element("notebookTrail").label, "In Wikipedia, Bird, Owl")
-        if !birds.isHittable { app.navigationBars.buttons.firstMatch.tap() }
+        if !birds.isHittable { app.buttons.matching(NSPredicate(format: "label IN {'Back', 'Notebook'}")).firstMatch.tap() }
         XCTAssertTrue(birds.waitForExistence(timeout: 5))
         sleep(1)
         birds.tap()
