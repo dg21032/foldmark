@@ -129,7 +129,7 @@ final class AppModel {
         self.assistant = PageAssistant()
         let stored = demo ? nil : UserDefaults.standard.string(forKey: "searchEngine")
         self.showsSearchSuggestions = demo || !UserDefaults.standard.bool(forKey: "hidesSearchSuggestions")
-        self.searchEngine = stored.flatMap { SearchEngine(rawValue: $0) } ?? .duckDuckGo
+        self.searchEngine = stored.flatMap { SearchEngine(rawValue: $0) } ?? .google
 
         context.onSessionChange = { [weak self] in self?.scheduleSave() }
         context.onHighlightTapped = { [weak self] noteID in

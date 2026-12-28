@@ -1,7 +1,7 @@
 import Foundation
 
 public enum SearchEngine: String, CaseIterable, Codable, Sendable, Identifiable {
-    case duckDuckGo, google, kagi, ecosia
+    case google, duckDuckGo, kagi, ecosia
 
     public var id: String {
         return rawValue
