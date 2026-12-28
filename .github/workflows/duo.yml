@@ -1,11 +1,9 @@
 name: Duo
-# Pushes to notes* branches build and check only the notebook, for quick rounds. Run by hand, or from duo-*, it checks everything.
-# All app tests, on one Mac: an iPhone Duo simulator that is really opened, turned, folded and closed.
+# By hand, after a build is out. It never holds one up: the simulator alone takes minutes to start.
+# "quick" checks the notebook and the blocking switches; otherwise it checks everything.
 on:
-  push:
-    branches: ['duo-*', 'notes*']
-    paths-ignore: ['web/live/**', 'web/test/**', '**.md', '.github/workflows/topics.yml']
   workflow_dispatch:
+    inputs: { quick: { type: boolean, default: true } }
 permissions: { contents: read }
 concurrency:
   group: duo-${{ github.ref }}
@@ -15,7 +13,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 75
     permissions: { contents: read } # it runs someone else's script
-    env: { BUNDLE_ID: com.dg21032.foldmark, TEAM_ID: "", QUICK: "${{ github.event_name == 'push' && startsWith(github.ref_name, 'notes') }}" }
+    env: { BUNDLE_ID: com.dg21032.foldmark, TEAM_ID: "", QUICK: "${{ inputs.quick }}" }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
