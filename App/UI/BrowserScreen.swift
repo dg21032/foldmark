@@ -161,6 +161,7 @@ private struct SheetContent: View {
                 .toolbarVerticalBehavior(.disabled) // no bars here, so use the full width
                 .presentationDetents([.medium, .large])
                 .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+                .presentationBackground(Color(uiColor: .systemBackground))
         }
     }
 
