@@ -106,7 +106,9 @@ final class NotebookTests: XCTestCase {
         launch("allnotes")
         let ferry = words("Harbour ferry winter times")
         XCTAssertTrue(ferry.waitForExistence(timeout: 15), "Every page with notes should be listed")
-        XCTAssertTrue(words("Town council").exists, "Folders should be listed")
+        app.buttons["Folders"].firstMatch.tap()
+        XCTAssertTrue(words("Town council").waitForExistence(timeout: 5), "Folders should be listed")
+        XCTAssertTrue(words("Nature").exists, "So should folders inside folders")
         element("tag-council").tap()
         XCTAssertTrue(ferry.waitForNonExistence(timeout: 5), "A tag should narrow the list down")
         words("Council budget papers").tap()
@@ -119,5 +121,23 @@ final class NotebookTests: XCTestCase {
         editor.typeText("Ask about #council reserves")
         element("saveNote").tap()
         XCTAssertTrue(words("Ask about").waitForExistence(timeout: 8), "The note should be on the page")
+    }
+
+    /// Wikipedia, then birds, then owls, worked out from the pages.
+    func testTopicsNest() throws {
+        launch("allnotes")
+        let owls = element("group-Owl")
+        XCTAssertTrue(owls.waitForExistence(timeout: 15), "Owls should have a group inside birds")
+        let site = element("group-Wikipedia"), birds = element("group-Bird")
+        XCTAssertTrue(site.exists && birds.exists)
+        XCTAssertLessThan(site.frame.minY, birds.frame.minY)
+        XCTAssertLessThan(birds.frame.minY, owls.frame.minY)
+        words("Snowy owl").tap()
+        XCTAssertTrue(app.staticTexts["In Wikipedia, Bird, Owl"].waitForExistence(timeout: 8), "The page should say where it is")
+        if !birds.isHittable { app.navigationBars.buttons.firstMatch.tap() }
+        XCTAssertTrue(birds.waitForExistence(timeout: 5))
+        sleep(1)
+        birds.tap()
+        XCTAssertTrue(owls.waitForNonExistence(timeout: 5), "Closing birds should put owls away too")
     }
 }

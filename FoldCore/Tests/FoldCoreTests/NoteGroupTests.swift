@@ -65,9 +65,22 @@ struct NoteGroupTests {
         let bird = try #require(store.siteGroups(of: store.pages).groups[0].groups.first { $0.title == "Bird" })
         store.renameGroup(bird, to: "Birds I like")
         #expect(outline(store)[0].contains("Birds I like[Garden[(House_sparrow)] Owl[(Snowy_owl Western_barn_owl)] (Bird_migration)]"))
+        // A bird that comes later joins the renamed group.
+        _ = try add(store, "https://en.wikipedia.org/wiki/Robin", path: ["Animal", "Chordate", "Bird", "Thrush"])
+        #expect(outline(store)[0].contains("Birds I like[Garden[(House_sparrow)] Owl[(Snowy_owl Western_barn_owl)] (Bird_migration Robin)]"))
         store.setGroup(nil, for: sparrow)
         #expect(!outline(store)[0].contains("Garden"))
         #expect(store.search("owl snowy").count == 1)
+    }
+
+    /// Arrangements saved by build 6 have no names for topics.
+    @Test func olderArrangementsLoad() throws {
+        let file = temporaryFile()
+        let folder = UUID()
+        try write("{\"folders\":[{\"id\":\"\(folder.uuidString)\",\"name\":\"Work\"}],\"pages\":{}}",
+                  to: file.deletingPathExtension().appendingPathExtension("organizer").appendingPathExtension("json"))
+        let store = NoteStore(fileURL: file)
+        #expect(store.folders.map { $0.name } == ["Work"] && store.loadNotice == nil)
     }
 
     @Test func foldersNest() throws {

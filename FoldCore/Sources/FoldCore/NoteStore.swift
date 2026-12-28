@@ -405,22 +405,20 @@ public final class NoteStore {
         arrange(key) { $0.groupPath = path }
     }
 
-    /// Renaming keeps every page below where it is, which also makes the group stay.
+    /// The new name holds for pages that join the topic later too.
     public func renameGroup(_ group: NoteGroup, to title: String) {
         let name: String = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, let last = group.path.indices.last else {
+        guard !name.isEmpty, let site = group.site, let old = group.path.last else {
             return
         }
-        for (page, path) in group.placed {
-            var changed: [String] = path
-            changed[last] = name
-            setGroup(changed, for: page.key)
-        }
+        let key: String = TopicNames(renamed: organizer.topicNames[site] ?? [:]).key(old)
+        organizer.topicNames[site, default: [:]][key] = name
+        persistOrganizer()
     }
 
     /// Pages by site, then by topic within it. Sites with a single page come back separately.
     public func siteGroups(of pages: [NotedPage]) -> (groups: [NoteGroup], loose: [NotedPage]) {
-        return NoteGroup.sites(of: pages) { self.record(for: $0) }
+        return NoteGroup.sites(of: pages, names: organizer.topicNames) { self.record(for: $0) }
     }
 
     /// Pages by folder. Pages in no folder come back separately.

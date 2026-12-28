@@ -46,6 +46,25 @@ enum Demo {
             if address.contains("council") { store.setFolder(folder, for: key) }
             if address.contains("ferry") { store.setPinned(page: key, true) }
         }
+        // What these pages really say about themselves.
+        let wiki = "https://en.wikipedia.org/wiki/"
+        let birds = ["Animal", "Chordate", "Bird"]
+        let topics: [(String, String, PageTopics)] = [
+            ("Snowy_owl", "Hunts by day in summer", PageTopics(path: birds + ["Owl", "Strigidae"], labels: [])),
+            ("Western_barn_owl", "Compare the calls #birds", PageTopics(path: birds + ["Owl", "Tytonidae"], labels: [])),
+            ("House_sparrow", "Seen at the feeder #birds", PageTopics(path: birds + ["Passerine"], labels: [])),
+            ("Bird_migration", "Most move at night", PageTopics(path: [], labels: ["Ornithology", "Bird flight", "Birds"])),
+            ("Sourdough", "Starter needs a week #baking", PageTopics(path: [], labels: ["Sourdough breads", "Fermented foods"])),
+            ("Baguette", "Try a wetter dough #baking", PageTopics(path: [], labels: ["French breads", "French cuisine"])),
+        ]
+        for (name, text, topic) in topics {
+            guard let url = URL(string: wiki + name), let key = PageKey(url) else { continue }
+            store.add(text: text, url: url, title: name.replacingOccurrences(of: "_", with: " "), anchor: nil, color: .green)
+            store.setTopics(topic, for: key)
+        }
+        let science = store.addFolder("Science")
+        let nature = store.addFolder("Nature", in: science)
+        if let url = URL(string: wiki + "Bird_migration"), let key = PageKey(url) { store.setFolder(nature, for: key) }
     }
 
     static func addSites(to library: LibraryStore) {

@@ -279,7 +279,7 @@ struct FolderMenu: View {
             Picker("Folder", systemImage: "folder", selection: Binding(get: { app.notes.record(for: key).folderID },
                                                                        set: { app.notes.setFolder($0, for: key) })) {
                 Text("None").tag(UUID?.none)
-                ForEach(app.notes.folders) { Text($0.name).tag(UUID?.some($0.id)) }
+                ForEach(app.notes.folders) { Text(app.notes.folderTitle($0)).tag(UUID?.some($0.id)) }
             }
             .pickerStyle(.menu)
         }

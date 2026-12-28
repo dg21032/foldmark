@@ -43,7 +43,7 @@ public struct NoteGroup: Identifiable, Hashable, Sendable {
         }
     }
 
-    static func sites(of pages: [NotedPage], record: (PageKey) -> PageRecord) -> (groups: [NoteGroup], loose: [NotedPage]) {
+    static func sites(of pages: [NotedPage], names: [String: [String: String]], record: (PageKey) -> PageRecord) -> (groups: [NoteGroup], loose: [NotedPage]) {
         var bySite: [String: [NotedPage]] = [:]
         for page in pages {
             bySite[siteKey(of: page), default: []].append(page)
@@ -56,11 +56,31 @@ public struct NoteGroup: Identifiable, Hashable, Sendable {
                 loose.insert(items[0].id)
                 continue
             }
-            let root = TopicTree(items, records: records).root
+            let root = TopicTree(items, records: records, names: names[site] ?? [:]).root
             groups.append(root.group(id: site, title: siteTitle(site), path: [], site: site))
         }
         groups.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
         return (groups, pages.filter { loose.contains($0.id) })
+    }
+}
+
+/// How topics are told apart, and what people call them.
+struct TopicNames {
+    /// New titles by the key of the topic they were given to.
+    var renamed: [String: String]
+
+    /// "Birds" and "Bird" are one topic, and so are a topic's old and new name.
+    func key(_ title: String) -> String {
+        let plain: String = TopicNames.plainKey(title)
+        return renamed.first { TopicNames.plainKey($0.value) == plain }?.key ?? plain
+    }
+
+    static func plainKey(_ title: String) -> String {
+        let folded: String = title.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        if folded.count > 3, folded.hasSuffix("s"), !folded.hasSuffix("ss") {
+            return String(folded.dropLast())
+        }
+        return folded
     }
 }
 
@@ -81,11 +101,11 @@ private struct TopicTree {
             return pages.count + children.values.reduce(0) { $0 + $1.count }
         }
 
-        func descend(_ path: [String], keep: Bool = false) -> Node {
+        func descend(_ path: [String], _ names: TopicNames, keep: Bool = false) -> Node {
             var node: Node = self
             for title in path {
-                let key: String = TopicTree.key(title)
-                let next: Node = node.children[key] ?? Node(title)
+                let key: String = names.key(title)
+                let next: Node = node.children[key] ?? Node(names.renamed[key] ?? title)
                 next.isKept = next.isKept || keep
                 node.children[key] = next
                 node = next
@@ -131,19 +151,27 @@ private struct TopicTree {
     }
 
     let root = Node("")
+    private let names: TopicNames
 
-    init(_ pages: [NotedPage], records: [String: PageRecord]) {
+    init(_ pages: [NotedPage], records: [String: PageRecord], names renamed: [String: String]) {
+        self.names = TopicNames(renamed: renamed)
         var labelled: [NotedPage] = []
-        for page in pages.sorted(by: { $0.id < $1.id }) {
+        let ordered: [NotedPage] = pages.sorted { $0.id < $1.id }
+        for page in ordered {
+            if let path = records[page.id]?.groupPath {
+                root.descend(path, names, keep: true).pages.append(page)
+            }
+        }
+        for page in ordered where records[page.id]?.groupPath == nil {
             let record: PageRecord? = records[page.id]
-            if let path = record?.groupPath {
-                root.descend(path, keep: true).pages.append(page)
-            } else if let path = record?.topics?.path, !path.isEmpty {
-                root.descend(path).pages.append(page)
+            if let path = record?.topics?.path, !path.isEmpty {
+                // A group someone made on top takes in what belongs to it, however deep the page puts that.
+                let start: Int = path.firstIndex { root.children[names.key($0)]?.isKept ?? false } ?? 0
+                root.descend(Array(path[start...]), names).pages.append(page)
             } else if let labels = record?.topics?.labels, !labels.isEmpty {
                 labelled.append(page)
             } else {
-                root.descend(TopicTree.addressPath(page.url)).pages.append(page)
+                root.descend(TopicTree.addressPath(page.url), names).pages.append(page)
             }
         }
         place(labelled, records: records)
@@ -172,8 +200,8 @@ private struct TopicTree {
         var keys: [String: Set<String>] = [:]
         var rest: [NotedPage] = []
         for page in pages {
-            let names: [(title: String, isDirect: Bool)] = (records[page.id]?.topics?.labels ?? []).flatMap { TopicTree.names(in: $0) }
-            let mine: Set<String> = Set(names.map { TopicTree.key($0.title) })
+            let found: [(title: String, isDirect: Bool)] = (records[page.id]?.topics?.labels ?? []).flatMap { TopicTree.names(in: $0) }
+            let mine: Set<String> = Set(found.map { names.key($0.title) })
             if let home = existing.first(where: { mine.contains($0.key) }) {
                 home.node.pages.append(page)
                 continue
@@ -181,7 +209,7 @@ private struct TopicTree {
             rest.append(page)
             keys[page.id] = mine
             for key in mine.sorted() {
-                let own: [(title: String, isDirect: Bool)] = names.filter { TopicTree.key($0.title) == key }
+                let own: [(title: String, isDirect: Bool)] = found.filter { names.key($0.title) == key }
                 var label: Label = shared[key] ?? Label(title: own[0].title)
                 label.pages.insert(page.id)
                 label.direct += own.contains { $0.isDirect } ? 1 : 0
@@ -200,17 +228,8 @@ private struct TopicTree {
         let topics: [(key: String, value: Label)] = ranked.filter { seen.insert($0.value.pages).inserted }
         for page in rest {
             let path: [String] = topics.filter { keys[page.id]?.contains($0.key) ?? false }.prefix(3).map { $0.value.title }
-            root.descend(path).pages.append(page)
+            root.descend(path, names).pages.append(page)
         }
-    }
-
-    /// "Birds" and "Bird" are one topic.
-    static func key(_ title: String) -> String {
-        let folded: String = title.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
-        if folded.count > 3, folded.hasSuffix("s"), !folded.hasSuffix("ss") {
-            return String(folded.dropLast())
-        }
-        return folded
     }
 
     private static let joints: [String] = [
@@ -220,10 +239,11 @@ private struct TopicTree {
 
     /// "Birds described in 1769" is about birds, and "Yeast breads" about yeast breads and about breads.
     static func names(in category: String) -> [(title: String, isDirect: Bool)] {
-        var base: String = category
+        // The space lets a joint match at the end, where an earlier cut may have left one.
+        var base: String = category + " "
         for joint in joints {
             if let range = base.range(of: joint) {
-                base = String(base[..<range.lowerBound])
+                base = String(base[..<range.lowerBound]) + " "
             }
         }
         var words: [String] = base.split(separator: " ").map { String($0) }

@@ -75,6 +75,17 @@ struct Organizer: Codable, Sendable {
     var folders: [NoteFolder] = []
     /// By `PageKey.value`.
     var pages: [String: PageRecord] = [:]
+    /// Topics people renamed, by site and then by the topic's key.
+    var topicNames: [String: [String: String]] = [:]
+
+    init() {}
+
+    init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        folders = try values.decodeIfPresent([NoteFolder].self, forKey: .folders) ?? []
+        pages = try values.decodeIfPresent([String: PageRecord].self, forKey: .pages) ?? [:]
+        topicNames = try values.decodeIfPresent([String: [String: String]].self, forKey: .topicNames) ?? [:]
+    }
 }
 
 /// One part of a page as it is shown.

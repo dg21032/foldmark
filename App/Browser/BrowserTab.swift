@@ -675,8 +675,8 @@ final class BrowserTab: NSObject, Identifiable {
         Task {
             let value = await run("""
                 const missing = Foldmark.highlights.render(items);
-                return { missing, places: Foldmark.highlights.places() };
-                """, ["items": items])
+                return { missing, places: Foldmark.highlights.places(), topics: hasNotes ? Foldmark.page.topics() : null };
+                """, ["items": items, "hasNotes": !found.isEmpty])
             guard current == url, let result = value as? [String: Any], let missing = result["missing"] as? [String] else { return }
             missingHighlights = Set(missing.compactMap { UUID(uuidString: $0) })
             let places = (result["places"] as? [[String: Any]] ?? []).compactMap { place -> (id: UUID, heading: String?)? in
@@ -684,6 +684,9 @@ final class BrowserTab: NSObject, Identifiable {
                 return (id: id, heading: place["heading"] as? String)
             }
             context.notes.setPlaces(places)
+            if let key = PageKey(current), let topics = PageScripts.decode(PageTopics.self, from: result["topics"]) {
+                context.notes.setTopics(topics, for: key)
+            }
             if let wanted = pendingHighlight, places.contains(where: { $0.id == wanted }) {
                 pendingHighlight = nil
                 scrollToHighlight(wanted)

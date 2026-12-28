@@ -63,7 +63,13 @@ final class AppModel {
     /// The full notebook: what is searched for, which page is open, and which folders are shut.
     var notebookQuery = ""
     var notebookPage: PageKey?
-    var shutFolders: Set<String> = []
+    var shutFolders: Set<String> {
+        didSet { if !AppModel.isDemo { UserDefaults.standard.set(Array(shutFolders), forKey: "shutFolders") } }
+    }
+    /// Whether the notebook lists pages by site and topic, or by folder.
+    var notebookShowsFolders: Bool {
+        didSet { if !AppModel.isDemo { UserDefaults.standard.set(notebookShowsFolders, forKey: "notebookShowsFolders") } }
+    }
     /// A section the notebook should open and go to.
     var notebookTarget: String?
     /// Whether summaries, answers and bias checks are kept in the notebook.
@@ -146,6 +152,8 @@ final class AppModel {
         self.tabs = TabStore(context: context, session: session)
         self.assistant = PageAssistant()
         let stored = demo ? nil : UserDefaults.standard.string(forKey: "searchEngine")
+        self.shutFolders = demo ? [] : Set(UserDefaults.standard.stringArray(forKey: "shutFolders") ?? [])
+        self.notebookShowsFolders = !demo && UserDefaults.standard.bool(forKey: "notebookShowsFolders")
         self.keepsAnswers = demo || !UserDefaults.standard.bool(forKey: "dropsAnswers")
         self.showsSearchSuggestions = demo || !UserDefaults.standard.bool(forKey: "hidesSearchSuggestions")
         self.searchEngine = stored.flatMap { SearchEngine(rawValue: $0) } ?? .google
