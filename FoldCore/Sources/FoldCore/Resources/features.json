@@ -55,7 +55,7 @@
         {
           "id": "youtube.homePage",
           "name": "Home page",
-          "detail": "Open subscriptions instead of home",
+          "detail": "The home feed. When blocked, subscriptions open instead.",
           "defaultBanned": false,
           "hide": [],
           "hideContaining": [],
@@ -206,7 +206,7 @@
         {
           "id": "x.forYou",
           "name": "For You timeline",
-          "detail": "Hidden while For You is selected. Following still works.",
+          "detail": "The suggested timeline. Following always works.",
           "defaultBanned": true,
           "hide": [
             "[data-testid=\"primaryColumn\"]:has([role=\"tablist\"] > :first-child [role=\"tab\"][aria-selected=\"true\"], [role=\"tablist\"] > [role=\"tab\"]:first-child[aria-selected=\"true\"]):has([data-testid=\"ScrollSnap-List\"]) section[role=\"region\"]"
@@ -536,7 +536,7 @@
         {
           "id": "threads.forYou",
           "name": "For You",
-          "detail": "Open Following instead of the ranked feed",
+          "detail": "The ranked feed. When blocked, Following opens instead.",
           "defaultBanned": true,
           "hide": [],
           "hideContaining": [],
@@ -665,7 +665,7 @@
         {
           "id": "twitch.home",
           "name": "Home page",
-          "detail": "Opens the category list instead",
+          "detail": "The front page. When blocked, the category list opens instead.",
           "defaultBanned": false,
           "hide": [],
           "hideContaining": [],
@@ -703,14 +703,14 @@
     {
       "id": "global.autoplay",
       "name": "Autoplay",
-      "detail": "Videos wait until you press play",
+      "detail": "Videos that start by themselves",
       "symbol": "play.slash",
       "defaultBanned": true
     },
     {
       "id": "global.infiniteScroll",
       "name": "Endless feeds",
-      "detail": "Feeds stop after a few screens",
+      "detail": "Feeds that never end",
       "symbol": "arrow.down.to.line",
       "defaultBanned": true
     },

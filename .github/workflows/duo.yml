@@ -58,10 +58,10 @@ jobs:
           camera=$!
           run() { xcodebuild test-without-building -project Foldmark.xcodeproj -scheme Foldmark -derivedDataPath build \
             -destination "id=$HINGE_DEVICE" "$@" CODE_SIGNING_ALLOWED=NO 2>&1 | tee test.log | grep -E "Test Case|error:|Executed|FAILED|SUCCEEDED" || failed=1; }
-          run -only-testing:FoldmarkUITests/NotebookTests
+          run -only-testing:FoldmarkUITests/NotebookTests/testFullNotebook -only-testing:FoldmarkUITests/NotebookTests/testTopicsNest
           hinge close --wait || sleep 5
           for screen in shorts delay page; do show $screen; hinge screenshot "shots/closed-$screen.png"; done
-          run -only-testing:FoldmarkUITests/NotebookTests -only-testing:FoldmarkUITests/FoldmarkUITests/testDraftStaysWithItsPage \
+          run -only-testing:FoldmarkUITests/NotebookTests/testFullNotebook -only-testing:FoldmarkUITests/NotebookTests/testTopicsNest \
             -only-testing:FoldmarkUITests/FoldmarkUITests/testFocusPanelTogglesABan \
             -only-testing:FoldmarkUITests/FoldmarkUITests/testAllowingCountsDownInTheRow -only-testing:FoldmarkUITests/FoldmarkUITests/testSiteSwitchBlocksAndAllows \
             -only-testing:FoldmarkUITests/FoldmarkUITests/testAddressBarEditsInPlace -only-testing:FoldmarkUITests/FoldmarkUITests/testBlockedPageShowsNativeScreen

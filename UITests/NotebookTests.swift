@@ -114,10 +114,10 @@ final class NotebookTests: XCTestCase {
         XCTAssertTrue(words("Town council").waitForExistence(timeout: 5), "Folders should be listed")
         XCTAssertTrue(words("Nature").exists, "So should folders inside folders")
         element("newFolder").tap()
-        let name = app.alerts.textFields.firstMatch
+        let name = element("folderName")
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.typeText("Kitchen")
-        app.alerts.buttons["Save"].tap()
+        element("saveName").tap()
         XCTAssertTrue(name.waitForNonExistence(timeout: 5))
         for _ in 0..<4 where !element("group-Kitchen").exists { element("group-Town council").swipeUp() }
         XCTAssertTrue(element("group-Kitchen").exists, "A new folder should be listed")
@@ -148,7 +148,8 @@ final class NotebookTests: XCTestCase {
         words("Snowy owl").tap()
         XCTAssertTrue(element("notebookTrail").waitForExistence(timeout: 8), "The page should say where it is")
         XCTAssertEqual(element("notebookTrail").label, "In Wikipedia, Bird, Owl")
-        if !birds.isHittable { app.buttons.matching(NSPredicate(format: "label IN {'Back', 'Notebook'}")).firstMatch.tap() }
+        // Closed, the page covers the list. The browser underneath has a Notebook button too, so not that one.
+        if !birds.exists || !birds.isHittable { app.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'")).firstMatch.tap() }
         XCTAssertTrue(birds.waitForExistence(timeout: 5))
         sleep(1)
         birds.tap()

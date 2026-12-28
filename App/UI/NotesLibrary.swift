@@ -53,6 +53,7 @@ struct NotesLibrary: View {
     @State private var color: HighlightColor?
     @State private var naming = Naming.folder(in: nil)
     @State private var isNaming = false
+    @FocusState private var nameFocused: Bool
     @State private var name = ""
     @State private var removing: NotedPage?
     @State private var window = CGSize.zero
@@ -101,13 +102,8 @@ struct NotesLibrary: View {
             Color.clear.onGeometryChange(for: CGSize.self) { $0.size } action: { window = $0 }.ignoresSafeArea()
         }
         .sheet(isPresented: Binding(get: { model.isEditingNote }, set: { _ in })) { NoteEditor() }
-        .alert(naming.title, isPresented: $isNaming) {
-            TextField("Name", text: $name)
-            Button("Save") { saveName() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            if case .newTopic = naming { Text("Use / for a group inside a group, like Birds / Owls.") }
-        }
+        // Drawn here because a system alert closes itself when the keyboard comes up.
+        .overlay { if isNaming { namingCard.transition(.opacity) } }
         .confirmationDialog("Delete every note on this page?",
                             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible, presenting: removing) { page in
@@ -462,13 +458,58 @@ struct NotesLibrary: View {
 
     // MARK: Folders
 
+    private var namingCard: some View {
+        ZStack {
+            Color.black.opacity(0.25)
+                .ignoresSafeArea()
+                .onTapGesture { stopNaming() }
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 14) {
+                Text(naming.title).font(.headline)
+                TextField("Name", text: $name)
+                    .textFieldStyle(.roundedBorder)
+                    .submitLabel(.done)
+                    .focused($nameFocused)
+                    .onSubmit { saveName() }
+                    .accessibilityIdentifier("folderName")
+                if case .newTopic = naming {
+                    Text("Use / for a group inside a group, like Birds / Owls.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                HStack {
+                    Button("Cancel") { stopNaming() }.buttonStyle(.bordered)
+                    Spacer()
+                    Button("Save") { saveName() }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .accessibilityIdentifier("saveName")
+                }
+            }
+            .padding(20)
+            .frame(maxWidth: 340)
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .padding()
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+        .task { nameFocused = true }
+    }
+
     private func start(_ value: Naming, _ current: String = "") {
         name = current
         naming = value
-        isNaming = true
+        withAnimation(.easeOut(duration: 0.15)) { isNaming = true }
+    }
+
+    private func stopNaming() {
+        nameFocused = false
+        withAnimation(.easeOut(duration: 0.15)) { isNaming = false }
     }
 
     private func saveName() {
+        guard !name.trimmingCharacters(in: .whitespaces).isEmpty else { return stopNaming() }
+        stopNaming()
         withAnimation(.snappy) {
             switch naming {
             case .folder(let parent): model.notes.addFolder(name, in: parent)
