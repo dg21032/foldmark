@@ -8,6 +8,8 @@ final class BrowserContext {
     let features: FeatureStore
     let library: LibraryStore
     let blocker = ContentBlocker()
+    /// Another tab came to the front.
+    var onTabChange: @MainActor () -> Void = {}
     var onSessionChange: @MainActor () -> Void = {}
     var onHighlightTapped: @MainActor (UUID) -> Void = { _ in }
 

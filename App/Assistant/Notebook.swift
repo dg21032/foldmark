@@ -58,7 +58,7 @@ struct Notebook {
                 }
             } catch {
                 // Give the question back so it can be sent again.
-                if app.composerText.isEmpty { app.composerText = asked }
+                if !Task.isCancelled && Notebook.key(for: tab) == key { app.restoreDraft(asked, key: key) }
                 throw error
             }
         }

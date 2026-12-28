@@ -39,6 +39,10 @@ struct AddressBar: View {
         .onChange(of: model.isEditingAddress) {
             focused = model.isEditingAddress
         }
+        .onChange(of: model.addressFocusRequests) {
+            if model.isEditingAddress { focused = true }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge) // the bar has a fixed height, like the system's
         .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { note in
             guard let field = note.object as? UITextField else { return }
             Task { @MainActor in
@@ -84,8 +88,23 @@ struct AddressBar: View {
                         .accessibilityHidden(true)
                 }
             }
+            .onKeyPress(.escape) {
+                model.endAddressEditing()
+                return .handled
+            }
             .accessibilityLabel("Address")
+            .accessibilityValue(spokenValue)
             .accessibilityIdentifier("address")
+    }
+
+    private var spokenValue: String {
+        if editing { return model.addressText }
+        guard let url = tab.url else { return "" }
+        var parts = [SearchEngine.terms(in: url).map { "Search for " + $0 } ?? url.shownHost ?? url.absoluteString]
+        if url.scheme?.lowercased() == "http" { parts.append("not secure") }
+        if tab.isPrivate { parts.append("private tab") }
+        if tab.isLoading { parts.append("loading") }
+        return parts.joined(separator: ", ")
     }
 
     private var text: Binding<String> {
@@ -174,7 +193,7 @@ struct AddressBar: View {
         }
         .buttonStyle(.plain)
         .glassEffect(.regular.interactive(), in: .capsule)
-        .accessibilityLabel("Show the address bar")
+        .accessibilityLabel("Show the address bar, \(tab.url?.shownHost ?? "")")
     }
 
     /// Sideways moves between tabs, up opens them all.
@@ -203,7 +222,11 @@ private struct AddressLabel: View {
         HStack(spacing: 5) {
             if tab.isPrivate { Image(systemName: "hand.raised.fill").font(.caption) }
             if let url = tab.url {
-                if insecure { Text("Not secure").foregroundStyle(.secondary) }
+                if insecure { Text("Not secure").foregroundStyle(.secondary).lineLimit(1).layoutPriority(1) }
+                // The glass marks words that were searched for, so they can't pass for a site's name.
+                if SearchEngine.terms(in: url) != nil {
+                    Image(systemName: "magnifyingglass").font(.caption).foregroundStyle(.secondary)
+                }
                 Text(SearchEngine.terms(in: url) ?? url.shownHost ?? url.absoluteString)
                     .lineLimit(1)
                     .truncationMode(SearchEngine.terms(in: url) == nil ? .head : .tail)
@@ -287,5 +310,6 @@ extension BrowserTab {
     func showFind() {
         isReading = false
         webView.findInteraction?.presentFindNavigator(showingReplace: false)
+        isFinding = true
     }
 }

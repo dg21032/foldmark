@@ -23,7 +23,7 @@ struct TabsScreen: View {
                 .animation(.snappy, value: shown.map(\.id))
             }
             .overlay {
-                if shown.isEmpty {
+                if shown.isEmpty && showsPrivate {
                     ContentUnavailableView("No private tabs", systemImage: "hand.raised",
                                            description: Text("Pages in private tabs aren't remembered."))
                 }

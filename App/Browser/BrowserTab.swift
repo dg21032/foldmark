@@ -48,6 +48,8 @@ final class BrowserTab: NSObject, Identifiable {
     private(set) var isPicking: Bool = false
     /// The address bar shrinks while reading down a page.
     var barCollapsed: Bool = false
+    /// Find in page is open and needs the space of the address bar.
+    var isFinding: Bool = false
     /// The page's background, for the area behind the bars.
     private(set) var pageColor: UIColor?
     /// For the tab overview.
@@ -161,6 +163,11 @@ final class BrowserTab: NSObject, Identifiable {
     /// The keyboard is up for a field on the page.
     var isTypingOnPage: Bool {
         webView.scrollView.subviews.contains { $0.isFirstResponder }
+    }
+
+    func updateFinding() {
+        let visible = webView.findInteraction?.isFindNavigatorVisible ?? false
+        if visible != isFinding { isFinding = visible }
     }
 
     func updateSnapshot() {
@@ -318,6 +325,8 @@ final class BrowserTab: NSObject, Identifiable {
         isReading = false
         isPicking = false
         missingHighlights = []
+        snapshot = nil
+        isFinding = false
         barCollapsed = false
         scrollAnchor = 0
     }

@@ -18,6 +18,7 @@ struct BrowserScreen: View {
     var body: some View {
         NavigationStack {
             content
+                .accessibilityHidden(model.isEditingAddress)
                 .overlay {
                     if model.isEditingAddress {
                         AddressSuggestions(tab: model.tabs.selected).transition(.opacity)
@@ -32,9 +33,15 @@ struct BrowserScreen: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             // Only for the page's own fields. The address bar must never vanish from under its keyboard.
             keyboardShown = model.tabs.selected.isTypingOnPage
+            model.tabs.selected.updateFinding()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             keyboardShown = false
+            let tab = model.tabs.selected
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 400_000_000)
+                tab.updateFinding()
+            }
         }
         .fullScreenCover(isPresented: tabsBinding) { TabsScreen() }
         .background { KeyboardShortcuts() }
@@ -56,7 +63,7 @@ struct BrowserScreen: View {
     /// On the outer display the address bar sits at the bottom. It makes way for the keyboard
     /// when that is for something on the page.
     @ViewBuilder private var bottomBar: some View {
-        if isCompact && (model.isEditingAddress || !keyboardShown) {
+        if isCompact && (model.isEditingAddress || (!keyboardShown && !model.tabs.selected.isFinding)) {
             AddressBar(tab: model.tabs.selected)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)

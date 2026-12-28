@@ -51,8 +51,22 @@ final class AppModel {
     }
     private(set) var editingNoteID: UUID?
     var noteText = ""
-    /// The box at the bottom of the notebook. Here so that folding the phone keeps it.
-    var composerText = ""
+    /// What is half written in the notebook, by page, so it can't end up on another one.
+    /// Private tabs have their own, dropped when the tab closes.
+    private var drafts: [String: String] = [:]
+    var composerText: String {
+        get { Notebook.key(for: tabs.selected).flatMap { drafts[$0] } ?? "" }
+        set {
+            guard let key = Notebook.key(for: tabs.selected) else { return }
+            drafts[key] = newValue.isEmpty ? nil : newValue
+        }
+    }
+
+    /// Puts a question back into the box of the page it was asked on.
+    func restoreDraft(_ text: String, key: String) {
+        if drafts[key] == nil { drafts[key] = text }
+    }
+
     /// Whether the notebook opens beside the page when the phone opens. Follows the person's last choice.
     @ObservationIgnored private var keepsNotebookOpen = true
     var noteColor: HighlightColor = .yellow
@@ -61,6 +75,8 @@ final class AppModel {
 
     /// The address bar's text lives here so that folding the phone mid-search keeps it.
     private(set) var isEditingAddress = false
+    /// Goes up whenever the field should take the keyboard, also when editing is already under way.
+    private(set) var addressFocusRequests = 0
     var addressText = ""
     var addressEdited = false
     var showsSearchSuggestions: Bool {
@@ -117,6 +133,7 @@ final class AppModel {
             self?.focusedNoteID = noteID
             self?.panel = .notebook
         }
+        context.onTabChange = { [weak self] in self?.tabChanged() }
         context.blocker.start()
 
         if demo {
@@ -171,6 +188,17 @@ final class AppModel {
         }
     }
 
+    private func tabChanged() {
+        isEditingAddress = false
+        syncAddress()
+        let open = Set(tabs.tabs.map { $0.id.uuidString })
+        drafts = drafts.filter { entry in
+            // Private keys start with the tab's id.
+            guard UUID(uuidString: String(entry.key.prefix(36))) != nil else { return true }
+            return open.contains(String(entry.key.prefix(36)))
+        }
+    }
+
     // MARK: Address bar
 
     /// What the field holds before anyone types: the address, or the words of a search.
@@ -182,6 +210,7 @@ final class AppModel {
     }
 
     func beginAddressEditing() {
+        addressFocusRequests += 1
         guard !isEditingAddress else { return }
         syncAddress()
         if isCompactLayout { panel = nil }
@@ -196,6 +225,11 @@ final class AppModel {
     }
 
     func commitAddress() {
+        // Go on an untouched address means "this page again", never a fresh reading of its text.
+        if !addressEdited && tabs.selected.url != nil {
+            tabs.selected.reload()
+            return endAddressEditing()
+        }
         guard let url = AddressParser.destination(for: addressText, search: searchEngine) else { return endAddressEditing() }
         go(to: url)
     }

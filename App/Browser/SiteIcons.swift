@@ -11,7 +11,14 @@ final class SiteIcons {
     private(set) var images: [String: UIImage] = [:]
     @ObservationIgnored private var asked: Set<String> = []
     @ObservationIgnored private let folder: URL?
-    @ObservationIgnored private let session = URLSession(configuration: .ephemeral)
+    /// No cookies, so an icon can't tie one site's visit to another's.
+    nonisolated private static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpCookieAcceptPolicy = .never
+        configuration.httpShouldSetCookies = false
+        configuration.timeoutIntervalForRequest = 10
+        return URLSession(configuration: configuration)
+    }()
 
     private init() {
         guard !AppModel.isDemo,
@@ -50,8 +57,8 @@ final class SiteIcons {
             for path in ["/apple-touch-icon.png", "/favicon.ico"] {
                 if let url = URL(string: path, relativeTo: page)?.absoluteURL { candidates.append(url) }
             }
-            for url in candidates where url.scheme == "https" {
-                if let image = await load(url) {
+            for url in candidates.prefix(5) where SiteIcons.isPublic(url) {
+                if let image = await SiteIcons.load(url) {
                     save(image, for: host)
                     return
                 }
@@ -68,11 +75,31 @@ final class SiteIcons {
         }
     }
 
-    private func load(_ url: URL) async -> UIImage? {
-        guard let (data, response) = try? await session.data(from: url),
-              (response as? HTTPURLResponse)?.statusCode == 200, data.count < 1_000_000,
-              let image = UIImage(data: data), image.size.width * image.scale >= 24 else { return nil }
-        return await image.byPreparingThumbnail(ofSize: CGSize(width: 120, height: 120)) ?? image
+    /// The page chooses the address, so nothing on the local network is asked for.
+    nonisolated static func isPublic(_ url: URL) -> Bool {
+        guard url.scheme == "https", url.user == nil, url.port == nil || url.port == 443,
+              let host = url.host?.lowercased(), host.contains("."), !host.contains(":"),
+              !host.hasSuffix(".local"), !host.hasSuffix(".internal"), !host.hasSuffix(".home.arpa"),
+              let last = host.split(separator: ".").last, last.contains(where: { $0.isLetter }) else { return false }
+        return true
+    }
+
+    nonisolated private static func load(_ url: URL) async -> UIImage? {
+        let limit = 500_000
+        guard let (bytes, response) = try? await session.bytes(from: url),
+              (response as? HTTPURLResponse)?.statusCode == 200, response.expectedContentLength <= Int64(limit),
+              let final = response.url, isPublic(final) else { return nil }
+        var data = Data()
+        do {
+            for try await byte in bytes {
+                data.append(byte)
+                if data.count > limit { return nil }
+            }
+        } catch {
+            return nil
+        }
+        guard let image = UIImage(data: data), image.size.width * image.scale >= 24 else { return nil }
+        return await image.byPreparingThumbnail(ofSize: CGSize(width: 120, height: 120))
     }
 
     private func save(_ image: UIImage, for host: String) {

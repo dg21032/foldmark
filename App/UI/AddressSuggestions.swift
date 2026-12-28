@@ -91,6 +91,7 @@ struct AddressSuggestions: View {
     private func suggest() async {
         let asked = query
         guard asked.count > 1, !tab.isPrivate, model.showsSearchSuggestions, !AppModel.isDemo,
+              SearchSuggestions.isSafeToSend(asked),
               let url = AddressParser.destination(for: asked, search: model.searchEngine),
               SearchEngine.terms(in: url) == asked else {
             searches = []

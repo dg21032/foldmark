@@ -8,6 +8,11 @@ final class TabStore {
     private(set) var tabs: [BrowserTab] = []
     var selectedID: UUID = UUID() {
         didSet {
+            if oldValue != selectedID {
+                // The old page is still on screen at this point, so its preview can be taken now.
+                tabs.first { $0.id == oldValue }?.updateSnapshot()
+                context.onTabChange()
+            }
             selected.activate()
             context.onSessionChange()
         }
@@ -83,15 +88,19 @@ final class TabStore {
             if closed.count > 20 { closed.removeFirst() }
         }
         let wasSelected = tab.id == selectedID
-        if tabs.count == 1 {
+        // The next tab comes from the same side: closing a normal tab never opens a private one.
+        let group = tabs.filter { $0.isPrivate == tab.isPrivate }
+        let place = group.firstIndex { $0.id == id } ?? 0
+        var rest = group.filter { $0.id != id }
+        if rest.isEmpty && (!tab.isPrivate || !tabs.contains { !$0.isPrivate }) {
             let blank = makeTab(id: UUID(), isPrivate: false)
             tabs.append(blank)
+            rest = [blank]
         }
-        tabs.remove(at: index)
+        if rest.isEmpty { rest = tabs.filter { !$0.isPrivate } }
+        if wasSelected { selectedID = rest[min(place, rest.count - 1)].id }
+        tabs.removeAll { $0.id == id }
         tab.shutDown()
-        if wasSelected {
-            selectedID = tabs[min(index, tabs.count - 1)].id
-        }
         if !tabs.contains(where: { $0.isPrivate }) {
             privateData = nil
             context.features.clearTemporaryRules()
@@ -108,7 +117,6 @@ final class TabStore {
     func selectNeighbour(forward: Bool) {
         let group = tabs.filter { $0.isPrivate == selected.isPrivate }
         guard let index = group.firstIndex(where: { $0.id == selectedID }) else { return }
-        selected.updateSnapshot()
         let next = index + (forward ? 1 : -1)
         if group.indices.contains(next) {
             selectedID = group[next].id

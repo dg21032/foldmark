@@ -40,6 +40,18 @@ enum SearchSuggestions {
     }
 }
 
+extension SearchSuggestions {
+    /// Addresses with credentials and things that look like passwords stay on the phone.
+    static func isSafeToSend(_ text: String) -> Bool {
+        if text.contains("@") || text.contains("://") { return false }
+        if text.contains(where: { $0.isWhitespace }) { return true }
+        let digits = text.contains { $0.isNumber }
+        let symbols = text.contains { !$0.isLetter && !$0.isNumber && !"-'.+#".contains($0) }
+        let mixedCase = text.contains { $0.isUppercase } && text.contains { $0.isLowercase }
+        return text.count < 8 || !((digits && (symbols || mixedCase)) || (symbols && mixedCase) || text.count > 40)
+    }
+}
+
 extension SearchEngine {
     /// The words searched for, when `url` is a results page of one of the engines.
     static func terms(in url: URL) -> String? {
@@ -51,9 +63,10 @@ extension SearchEngine {
         default: isResults = false
         }
         guard isResults else { return nil }
-        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
-        guard let raw = items?.first(where: { $0.name == "q" })?.value else { return nil }
-        let words = raw.replacingOccurrences(of: "+", with: " ")
+        // "+" is a space, but only before decoding: "%2B" is a real plus, as in C++.
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedQueryItems
+        guard let raw = items?.first(where: { $0.name == "q" })?.value,
+              let words = raw.replacingOccurrences(of: "+", with: " ").removingPercentEncoding else { return nil }
         return words.isEmpty ? nil : words
     }
 }

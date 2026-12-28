@@ -32,9 +32,10 @@ struct BrowserToolbar: ToolbarContent {
         ToolbarSpacer(.flexible, placement: .bottomBar)
         ToolbarItemGroup(placement: .bottomBar) {
             Button("Notebook", systemImage: "note.text") {
-                model.togglePanel(.notebook)
+                // Without a page there is nothing to write on, so show everything written so far.
+                if tab.url == nil { model.show(.allNotes) } else { model.togglePanel(.notebook) }
             }
-            .tint(model.panel == .notebook ? Color("AccentColor") : .primary)
+            .tint(model.panel == .notebook && tab.url != nil ? Color("AccentColor") : .primary)
             .accessibilityValue(noteCount == 1 ? "1 note on this page" : "\(noteCount) notes on this page")
             .accessibilityIdentifier("notes")
             tabsButton

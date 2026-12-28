@@ -130,6 +130,31 @@ final class FoldmarkUITests: XCTestCase {
         XCTAssertTrue(found, "The selection menu should offer Highlight")
     }
 
+    /// Half-written notes belong to the page they were started on.
+    func testDraftStaysWithItsPage() throws {
+        launch(screen: "notes")
+        let composer = element("composer")
+        XCTAssertTrue(composer.waitForExistence(timeout: 10))
+        composer.tap()
+        composer.typeText("Unfinished thought")
+        app.buttons["Close"].firstMatch.tap()
+        element("tabs").tap()
+        let newTab = element("newTab")
+        XCTAssertTrue(newTab.waitForExistence(timeout: 10))
+        newTab.tap()
+        let address = element("address")
+        XCTAssertTrue(address.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["Unfinished thought"].exists)
+        element("tabs").tap()
+        let card = app.buttons["Town library to keep its evening hours"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "The first tab should be in the overview")
+        save("tabs-previews")
+        card.tap()
+        element("notes").tap()
+        XCTAssertTrue(composer.waitForExistence(timeout: 10))
+        XCTAssertEqual(composer.value as? String, "Unfinished thought", "The draft should still be on its page")
+    }
+
     func testFocusPanelTogglesABan() throws {
         launch(screen: "focus")
         let firstSwitch = app.switches.firstMatch
