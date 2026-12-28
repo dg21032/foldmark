@@ -10,6 +10,7 @@ struct SettingsScreen: View {
     var body: some View {
         NavigationStack {
             Form {
+                PersonalizeSections()
                 SearchSection()
                 delaySection
                 globalSection

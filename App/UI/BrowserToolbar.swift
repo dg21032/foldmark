@@ -12,11 +12,22 @@ struct BrowserToolbar: ToolbarContent {
     private var model: AppModel { AppModel.shared }
 
     var body: some ToolbarContent {
-        if !isCompact {
-            ToolbarItem(placement: .principal) {
-                AddressBar(tab: tab).frame(minWidth: 280, idealWidth: 520, maxWidth: 560)
-            }
+        if isCompact { closed } else { open }
+    }
+
+    /// Open, back and the address are in the frame at the top, so this column is for the panels.
+    @ToolbarContentBuilder private var open: some ToolbarContent {
+        ToolbarItemGroup(placement: .bottomBar) {
+            notebookButton
+            panelButton("Blocking", "shield.lefthalf.filled", .focus)
+            panelButton("Library", "book", .library)
         }
+        .visibilityPriority(.high)
+        ToolbarSpacer(.flexible, placement: .bottomBar)
+        ToolbarItemGroup(placement: .bottomBar) { tabsButton }
+    }
+
+    @ToolbarContentBuilder private var closed: some ToolbarContent {
         ToolbarItemGroup(placement: .bottomBar) {
             Button("Back", systemImage: "chevron.backward") { tab.goBack() }
                 .disabled(!canGoBack)
@@ -31,15 +42,26 @@ struct BrowserToolbar: ToolbarContent {
         .visibilityPriority(.high)
         ToolbarSpacer(.flexible, placement: .bottomBar)
         ToolbarItemGroup(placement: .bottomBar) {
-            Button("Notebook", systemImage: "note.text") {
-                // Without a page there is nothing to write on, so show everything written so far.
-                if tab.url == nil { model.show(.allNotes) } else { model.togglePanel(.notebook) }
-            }
-            .tint(model.panel == .notebook && tab.url != nil ? Color("AccentColor") : .primary)
-            .accessibilityValue(noteCount == 1 ? "1 note on this page" : "\(noteCount) notes on this page")
-            .accessibilityIdentifier("notes")
+            notebookButton
             tabsButton
         }
+    }
+
+    private var notebookButton: some View {
+        Button("Notebook", systemImage: "note.text") {
+            // Without a page there is nothing to write on, so show everything written so far.
+            if tab.url == nil { model.show(.allNotes) } else { model.togglePanel(.notebook) }
+        }
+        .tint(model.panel == .notebook && tab.url != nil ? Look.shared.theme.accent : .primary)
+        .accessibilityValue(noteCount == 1 ? "1 note on this page" : "\(noteCount) notes on this page")
+        .accessibilityIdentifier("notes")
+    }
+
+    private func panelButton(_ title: String, _ symbol: String, _ panel: Panel) -> some View {
+        Button(title, systemImage: symbol) { model.togglePanel(panel) }
+            .tint(model.panel == panel ? Look.shared.theme.accent : .primary)
+            .accessibilityAddTraits(model.panel == panel ? [.isSelected] : [])
+            .accessibilityIdentifier("panel-\(panel.rawValue)")
     }
 
     private var noteCount: Int {
@@ -75,6 +97,8 @@ struct KeyboardShortcuts: View {
             Button("Reload") { model.tabs.selected.reload() }.keyboardShortcut("r", modifiers: .command)
             Button("Notebook") { model.togglePanel(.notebook) }.keyboardShortcut("e", modifiers: .command)
             Button("Find") { model.tabs.selected.showFind() }.keyboardShortcut("f", modifiers: .command)
+            Button("Zoom in") { zoom(1) }.keyboardShortcut("+", modifiers: .command)
+            Button("Zoom out") { zoom(-1) }.keyboardShortcut("-", modifiers: .command)
             Button("Reader") { toggleReader() }.keyboardShortcut("r", modifiers: [.command, .shift])
             Button("Bookmark") { toggleBookmark() }.keyboardShortcut("d", modifiers: .command)
         }
@@ -87,7 +111,7 @@ struct KeyboardShortcuts: View {
             Button("New private tab") { newTab(isPrivate: true) }.keyboardShortcut("n", modifiers: [.command, .shift])
             Button("Close tab") { model.tabs.close(model.tabs.selectedID) }.keyboardShortcut("w", modifiers: .command)
             Button("Reopen tab") { model.tabs.reopenLast() }.keyboardShortcut("t", modifiers: [.command, .shift])
-            Button("Library") { model.show(.library) }.keyboardShortcut("y", modifiers: .command)
+            Button("Library") { model.togglePanel(.library) }.keyboardShortcut("y", modifiers: .command)
             Button("Settings") { model.show(.settings) }.keyboardShortcut(",", modifiers: .command)
         }
     }
@@ -95,6 +119,8 @@ struct KeyboardShortcuts: View {
     private func newTab(isPrivate: Bool) {
         model.newTab(isPrivate: isPrivate)
     }
+
+    private func zoom(_ direction: Int) { model.stepZoom(direction) }
 
     private func toggleReader() {
         let tab = model.tabs.selected

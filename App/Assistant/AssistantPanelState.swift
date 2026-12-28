@@ -12,7 +12,7 @@ enum AssistantMode: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .summary: return "Summary"
         case .ask: return "Ask"
-        case .framing: return "Framing"
+        case .framing: return "Bias check"
         case .keyPoints: return "Key points"
         case .cleanUp: return "Clean up"
         }

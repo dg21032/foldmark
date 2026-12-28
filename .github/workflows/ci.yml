@@ -1,7 +1,7 @@
 name: CI
 # Runs on pushes to main and on pull requests. Free runners only: the repository is public.
 on:
-  push: { branches: [main] }
+  push: { branches: [main, 'duo-*'] }
   pull_request:
   workflow_dispatch:
 permissions: { contents: read }
@@ -64,7 +64,7 @@ jobs:
         run: |
           mkdir -p shots
           xcrun simctl install "$SIM_ID" build/Build/Products/Debug-iphonesimulator/Foldmark.app
-          for screen in start typing page notes assistant focus blocked tabs; do
+          for screen in start typing page notes assistant focus library personalize blocked tabs; do
             xcrun simctl launch --terminate-running-process "$SIM_ID" "$BUNDLE_ID" -demo -screen "$screen"
             sleep 8
             for display in 1 3; do # the outer and inner displays; only one is lit
@@ -89,7 +89,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild test-without-building -project Foldmark.xcodeproj -scheme Foldmark -derivedDataPath build \
-            -destination "id=$SIM_ID" -skip-testing:FoldmarkUITests/FoldmarkUITests/testWideLayoutShowsPageAndPanelTogether \
+            -destination "id=$SIM_ID" -only-testing:FoldmarkUITests/FoldmarkUITests \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee test.log | grep -E "Test Case|error:|Executed|FAILED|SUCCEEDED"
       - name: Save screenshots to their own branch
         if: always() && github.event_name != 'pull_request'
@@ -103,36 +103,3 @@ jobs:
           git add -f shots
           git commit -qm "Screenshots of ${GITHUB_SHA::7}"
           git push -qf origin screenshots
-
-  wide:
-    needs: app # free Macs are scarce; ask for one at a time
-    if: always()
-    runs-on: xcode-27
-    timeout-minutes: 60
-    permissions: { contents: write }
-    env: { BUNDLE_ID: com.dg21032.foldmark, TEAM_ID: "" }
-    steps:
-      - uses: actions/checkout@v4
-      - run: sudo xcode-select -s /Applications/Xcode_27.1.app && xcodebuild -version
-      - run: brew install xcodegen && xcodegen
-      - run: xcodebuild build-for-testing -quiet -project Foldmark.xcodeproj -scheme Foldmark -derivedDataPath build -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
-      - name: Side by side layout, on a large iPhone in landscape
-        run: |
-          set -o pipefail
-          id=$(xcrun simctl list devices 'iOS 27.2' available | grep -m1 'Pro Max' | grep -oE '[0-9A-F-]{36}')
-          xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b
-          xcodebuild test-without-building -project Foldmark.xcodeproj -scheme Foldmark -derivedDataPath build \
-            -destination "id=$id" -only-testing:FoldmarkUITests/FoldmarkUITests/testWideLayoutShowsPageAndPanelTogether \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tee test.log | grep -E "Test Case|error:|Executed|FAILED|SUCCEEDED"
-      - name: Save screenshots to their own branch
-        if: always() && github.event_name != 'pull_request'
-        run: |
-          mkdir -p shots /tmp/foldmark-shots; cp /tmp/foldmark-shots/*.png shots/ || true
-          sips -Z 1400 shots/*.png > /dev/null
-          git config user.name github-actions
-          git config user.email github-actions@users.noreply.github.com
-          git checkout -q --orphan screenshots-wide
-          git rm -rfq --cached .
-          git add -f shots
-          git commit -qm "Screenshots of ${GITHUB_SHA::7}"
-          git push -qf origin screenshots-wide

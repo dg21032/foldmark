@@ -10,7 +10,31 @@ struct StartPage: View {
 
     var body: some View {
         StartContent(tab: tab)
-            .background(Color(uiColor: .systemBackground))
+            .background { StartBackground(isPrivate: tab.isPrivate) }
+    }
+}
+
+/// Plain, a wash of the theme's colour, or the person's own photo.
+private struct StartBackground: View {
+    let isPrivate: Bool
+    private var look: Look { Look.shared }
+
+    var body: some View {
+        UnevenRoundedRectangle(topLeadingRadius: Paper.radius, topTrailingRadius: Paper.radius, style: .continuous)
+            .fill(Color(uiColor: .systemBackground))
+            .overlay {
+                if !isPrivate && look.background == .tint {
+                    LinearGradient(colors: [look.theme.accent.opacity(0.30), look.theme.accent.opacity(0.04)],
+                                   startPoint: .top, endPoint: .bottom)
+                } else if !isPrivate && look.background == .photo, let photo = look.photo {
+                    Color.clear.overlay { Image(uiImage: photo).resizable().scaledToFill() }
+                        // Keeps words readable on any picture.
+                        .overlay(Color(uiColor: .systemBackground).opacity(0.45))
+                }
+            }
+            .clipShape(UnevenRoundedRectangle(topLeadingRadius: Paper.radius, topTrailingRadius: Paper.radius, style: .continuous))
+            .ignoresSafeArea(edges: .bottom)
+            .accessibilityHidden(true)
     }
 }
 
@@ -57,10 +81,11 @@ struct StartContent: View {
             VStack(alignment: .leading, spacing: 28) {
                 if tab.isPrivate { privateCard }
                 notices
-                if !favorites.isEmpty { grid("Favorites", favorites) }
-                if !frequent.isEmpty { grid("Frequently visited", frequent) }
-                notes
+                if look.showsFavorites && !favorites.isEmpty { grid("Favorites", favorites) }
+                if look.showsFrequent && !frequent.isEmpty { grid("Frequently visited", frequent) }
+                if look.showsNotes { notes }
                 if favorites.isEmpty && frequent.isEmpty && !tab.isPrivate { hint }
+                personalize
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 24)
@@ -68,6 +93,17 @@ struct StartContent: View {
             .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.immediately)
+    }
+
+    private var look: Look { Look.shared }
+
+    private var personalize: some View {
+        Button("Personalize", systemImage: "paintpalette") { model.show(.personalize) }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .font(.subheadline)
+            .frame(maxWidth: .infinity)
+            .accessibilityIdentifier("personalize")
     }
 
     private func heading(_ title: String) -> some View {

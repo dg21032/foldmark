@@ -11,24 +11,34 @@ struct BrowserScreen: View {
     @State private var shownSheet: ActiveSheet?
 
     @State private var keyboardShown = false
-    @Environment(\.colorScheme) private var scheme
+    @State private var window = CGSize.zero
 
     private var isCompact: Bool { sizeClass != .regular }
 
     var body: some View {
         NavigationStack {
-            content
-                .accessibilityHidden(model.isEditingAddress)
-                .overlay {
-                    if model.isEditingAddress {
-                        AddressSuggestions(tab: model.tabs.selected).transition(.opacity)
+            VStack(spacing: 0) {
+                if !isCompact { TopChrome(tab: model.tabs.selected) }
+                content
+                    .accessibilityHidden(model.isEditingAddress)
+                    .overlay {
+                        if model.isEditingAddress {
+                            AddressSuggestions(tab: model.tabs.selected).transition(.opacity)
+                        }
                     }
-                }
-                .animation(.easeOut(duration: 0.18), value: model.isEditingAddress)
-                .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
-                .background(pageColor.ignoresSafeArea())
-                .toolbarTitleDisplayMode(.inline)
-                .toolbar { bars }
+                    .animation(.easeOut(duration: 0.18), value: model.isEditingAddress)
+                    .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
+            }
+            // One frame around the page. The Duo's column of buttons and status sits on it too.
+            .background(Chrome.frame(isPrivate: model.tabs.selected.isPrivate).ignoresSafeArea())
+            .toolbarTitleDisplayMode(.inline)
+            .toolbar { bars }
+        }
+        .background {
+            GeometryReader { space in
+                Color.clear.onChange(of: space.size, initial: true) { window = space.size }
+            }
+            .ignoresSafeArea()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             // Only for the page's own fields. The address bar must never vanish from under its keyboard.
@@ -70,16 +80,6 @@ struct BrowserScreen: View {
         }
     }
 
-    /// The page's own background behind the bars, as long as the clock stays readable on it.
-    private var pageColor: Color {
-        let tab = model.tabs.selected
-        guard !model.isEditingAddress, tab.url != nil, !tab.isCovered, !tab.isReading,
-              let color = tab.pageColor, color.isDark == (scheme == .dark) else {
-            return Color(uiColor: .systemBackground)
-        }
-        return Color(uiColor: color)
-    }
-
     private var tabsBinding: Binding<Bool> {
         Binding(get: { model.screen == .tabs && !model.isEditingNote },
                 set: { if !$0 && model.screen == .tabs { model.screen = nil } })
@@ -92,17 +92,18 @@ struct BrowserScreen: View {
     }
 
     @ViewBuilder private var content: some View {
-        if !isCompact, let panel = model.panel, model.tabs.selected.url != nil {
-            ArrangementView {
-                PageView(tab: model.tabs.selected)
-                    .splitArrangementLayoutRatio(0.62)
-            } secondary: {
-                PanelView(panel: panel)
-            }
-            .arrangementViewStyle(.split)
-        } else {
+        // Closed, the panel is a sheet, so this only ever shows the page.
+        SplitPane(window: window, showsSide: sidePanel != nil) {
             PageView(tab: model.tabs.selected)
+        } side: {
+            if let sidePanel { PanelView(panel: sidePanel).modifier(Paper()) }
         }
+    }
+
+    /// The panel beside the page. The notebook needs a page to be about.
+    private var sidePanel: Panel? {
+        guard !isCompact, let panel = model.panel, panel != .notebook || model.tabs.selected.url != nil else { return nil }
+        return panel
     }
 
     private var sheetBinding: Binding<ActiveSheet?> {
@@ -168,9 +169,9 @@ private struct SheetContent: View {
     @ViewBuilder private func screenView(_ screen: AppScreen) -> some View {
         switch screen {
         case .tabs: EmptyView() // presented full screen
-        case .library: LibraryScreen()
         case .settings: SettingsScreen()
         case .allNotes: NotesLibrary()
+        case .personalize: PersonalizeScreen()
         }
     }
 }
@@ -184,7 +185,7 @@ struct PanelView: View {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(panel.title).font(.title3.bold()).accessibilityAddTraits(.isHeader)
-                    if let host = model.tabs.selected.url?.shownHost {
+                    if panel != .library, let host = model.tabs.selected.url?.shownHost {
                         Text(host).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
@@ -213,14 +214,7 @@ struct PanelView: View {
         switch panel {
         case .notebook: NotebookView(tab: tab).id(tab.id)
         case .focus: FocusPanel(tab: tab).id(tab.id)
+        case .library: LibraryPanel()
         }
-    }
-}
-
-extension UIColor {
-    var isDark: Bool {
-        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
-        guard getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return false }
-        return 0.299 * red + 0.587 * green + 0.114 * blue < 0.5
     }
 }

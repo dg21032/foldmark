@@ -93,6 +93,11 @@ public final class LibraryStore {
         persist()
     }
 
+    public func clearHistory(since start: Date) {
+        history.removeAll { $0.date >= start }
+        persist()
+    }
+
     public func deleteHistory(_ id: UUID) {
         history.removeAll { $0.id == id }
         persist()
@@ -114,6 +119,27 @@ public final class LibraryStore {
         } else {
             bookmarks.insert(VisitedPage(url: url, title: title, date: StoreDate.now()), at: 0)
         }
+        persist()
+    }
+
+    public func renameBookmark(_ id: UUID, title: String) {
+        let name: String = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, let index = bookmarks.firstIndex(where: { $0.id == id }) else {
+            return
+        }
+        bookmarks[index].title = name
+        persist()
+    }
+
+    /// Offsets as SwiftUI's `onMove` gives them: the destination counts the moved rows.
+    public func moveBookmarks(from source: IndexSet, to destination: Int) {
+        let valid: [Int] = source.filter { bookmarks.indices.contains($0) }
+        let moved: [VisitedPage] = valid.map { bookmarks[$0] }
+        let place: Int = destination - valid.filter { $0 < destination }.count
+        for index in valid.sorted(by: >) {
+            bookmarks.remove(at: index)
+        }
+        bookmarks.insert(contentsOf: moved, at: min(max(place, 0), bookmarks.count))
         persist()
     }
 

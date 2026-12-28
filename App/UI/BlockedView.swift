@@ -20,8 +20,10 @@ struct BlockedView: View {
         } actions: {
             Button("Go back") { tab.goBack() }
                 .buttonStyle(.borderedProminent)
-            Button("Focus settings") { AppModel.shared.panel = .focus }
+            Button("Blocking settings") { AppModel.shared.panel = .focus }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .modifier(Paper())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("blocked")
     }

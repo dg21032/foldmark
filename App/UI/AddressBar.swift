@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 
 /// The one address bar. It shows where you are, and tapping it turns the same field into a search box.
-/// At the bottom on the outer display, in the top bar on the inner one.
+/// At the bottom when the phone is closed, in the frame at the top when it is open.
 struct AddressBar: View {
     static let height: CGFloat = 48
 
@@ -46,7 +46,7 @@ struct AddressBar: View {
         .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { note in
             guard let field = note.object as? UITextField else { return }
             Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 40_000_000)
+                try? await Task.sleep(nanoseconds: 80_000_000)
                 if model.isEditingAddress && !model.addressEdited { field.selectAll(nil) }
             }
         }
@@ -61,12 +61,13 @@ struct AddressBar: View {
                 field
                 if !editing { AddressLabel(tab: tab).allowsHitTesting(false) }
             }
+            if !editing && tab.url != nil { summarize }
             trailing.frame(width: 44, height: AddressBar.height)
         }
         .frame(height: AddressBar.height)
         .overlay(alignment: .bottom) { LoadingLine(tab: tab) }
         .clipShape(Capsule())
-        .glassEffect(.regular.interactive(), in: .capsule)
+        .modifier(BarSurface(floating: model.isCompactLayout))
         .simultaneousGesture(swipe, including: editing ? .subviews : .all)
     }
 
@@ -78,7 +79,7 @@ struct AddressBar: View {
             .autocorrectionDisabled()
             .submitLabel(.go)
             .onSubmit { model.commitAddress() }
-            .foregroundStyle(editing ? Color.primary : Color.clear)
+            .foregroundStyle(Color(uiColor: .label))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .leading) {
                 if editing && model.addressText.isEmpty {
@@ -109,7 +110,8 @@ struct AddressBar: View {
 
     private var text: Binding<String> {
         Binding(
-            get: { model.addressText },
+            // Empty while the label is showing, so the two never draw over each other.
+            get: { model.isEditingAddress ? model.addressText : "" },
             set: { value in
                 guard model.isEditingAddress, value != model.addressText else { return }
                 model.addressText = value
@@ -135,6 +137,13 @@ struct AddressBar: View {
             .accessibilityLabel("Page menu")
             .accessibilityIdentifier("pageMenu")
         }
+    }
+
+    /// Opens the notebook with a summary and the box to ask more.
+    private var summarize: some View {
+        barButton("Summarize this page", "sparkles") { model.summarizePage() }
+            .foregroundStyle(Look.shared.theme.accent)
+            .accessibilityIdentifier("summarizePage")
     }
 
     @ViewBuilder private var trailing: some View {
@@ -212,6 +221,19 @@ struct AddressBar: View {
     }
 }
 
+/// Glass when it floats over the page, a plain field when it is part of the frame.
+private struct BarSurface: ViewModifier {
+    let floating: Bool
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if floating {
+            content.glassEffect(.regular.interactive(), in: .capsule)
+        } else {
+            content.background(Chrome.raised, in: Capsule())
+        }
+    }
+}
+
 /// Host or search terms, centred, over the field while it isn't being edited.
 private struct AddressLabel: View {
     let tab: BrowserTab
@@ -245,7 +267,7 @@ private struct LoadingLine: View {
     var body: some View {
         GeometryReader { space in
             Rectangle()
-                .fill(Color("AccentColor"))
+                .fill(Look.shared.theme.accent)
                 .frame(width: space.size.width * min(max(tab.progress, 0.05), 1))
                 .animation(.easeOut(duration: 0.2), value: tab.progress)
         }
@@ -277,13 +299,21 @@ struct PageMenu: View {
             }
             Button("Find", systemImage: "magnifyingglass") { tab.showFind() }
         }
+        ControlGroup {
+            Button("Smaller", systemImage: "textformat.size.smaller") { model.stepZoom(-1) }
+            Button("\(Int((Look.shared.zoom(for: tab.url) * 100).rounded()))%") { model.stepZoom(0) }
+                .accessibilityLabel("Reset page size")
+            Button("Larger", systemImage: "textformat.size.larger") { model.stepZoom(1) }
+        }
+        .menuActionDismissBehavior(.disabled)
         Section {
+            Button("Summarize and ask", systemImage: "sparkles") { model.summarizePage() }
             Button(tab.isReading ? "Close reader" : "Show reader", systemImage: "doc.plaintext") {
                 tab.isReading.toggle()
             }
             .disabled(!tab.isReading && tab.article?.isArticle != true)
             .accessibilityIdentifier("reader")
-            Button("Blocking on this site", systemImage: "eye.slash") { model.panel = .focus }
+            Button("Blocking on this site", systemImage: "shield.lefthalf.filled") { model.panel = .focus }
         }
         AppMenuItems()
     }
@@ -294,13 +324,21 @@ struct AppMenuItems: View {
     private var model: AppModel { AppModel.shared }
 
     var body: some View {
+        Menu {
+            Picker("Appearance", selection: Binding(get: { Look.shared.appearance }, set: { Look.shared.appearance = $0 })) {
+                ForEach(Look.Appearance.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
+            }
+        } label: {
+            Label("Light or dark", systemImage: Look.shared.appearance.symbol)
+        }
         Section {
             Button("New tab", systemImage: "plus") { model.newTab(isPrivate: false) }
             Button("New private tab", systemImage: "hand.raised") { model.newTab(isPrivate: true) }
         }
         Section {
-            Button("Favorites and history", systemImage: "book") { model.show(.library) }
+            Button("Favorites and history", systemImage: "book") { model.panel = .library }
             Button("All notes", systemImage: "note.text") { model.show(.allNotes) }
+            Button("Personalize", systemImage: "paintpalette") { model.show(.personalize) }
             Button("Settings", systemImage: "gearshape") { model.show(.settings) }
         }
     }

@@ -46,7 +46,7 @@ jobs:
           for pose in "book portrait" "upright landscape-left"; do
             set -- $pose
             hinge orient "$2"; sleep 2; hinge posture
-            for screen in start typing page notes assistant focus blocked tabs; do
+            for screen in start typing page notes assistant focus library personalize blocked tabs; do
               show -screen "$screen"; sleep 7; hinge screenshot "shots/$1-$screen.png"
             done
             show -url https://en.wikipedia.org/wiki/Sourdough; sleep 18; hinge screenshot "shots/$1-live.png"
@@ -55,6 +55,7 @@ jobs:
           xcrun simctl ui "$HINGE_DEVICE" appearance dark
           for screen in start page notes; do show -screen "$screen"; sleep 7; hinge screenshot "shots/book-dark-$screen.png"; done
           xcrun simctl ui "$HINGE_DEVICE" appearance light
+          for theme in ocean forest rose; do show -screen start -theme $theme; sleep 6; hinge screenshot "shots/book-theme-$theme.png"; done
           # Folding while something is open must keep it.
           show -screen notes; sleep 7; hinge 100; sleep 3; hinge screenshot shots/fold-1-half.png
           hinge close --wait || true; sleep 3; hinge screenshot shots/fold-2-closed.png

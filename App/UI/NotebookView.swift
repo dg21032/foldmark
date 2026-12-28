@@ -91,7 +91,7 @@ struct NotebookView: View {
                     notebook.summarize(.brief)
                 }
                 .accessibilityIdentifier("summarize")
-                chip("Check framing", "text.magnifyingglass", id: "framing") { notebook.checkFraming() }
+                chip("Check for bias", "text.magnifyingglass", id: "framing") { notebook.checkFraming() }
             }
             .padding(.horizontal, 16)
         }
@@ -417,7 +417,7 @@ private struct FramingCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Framing").font(.subheadline.weight(.semibold))
+            Text("Bias check").font(.subheadline.weight(.semibold))
             line("Kind of piece", report.kind.prefix(1).uppercased() + report.kind.dropFirst())
             line("Main claim", report.mainClaim)
             if report.examples.isEmpty {

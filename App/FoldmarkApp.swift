@@ -9,7 +9,8 @@ struct FoldmarkApp: App {
         WindowGroup {
             BrowserScreen()
                 .environment(model)
-                .tint(Color("AccentColor"))
+                .tint(Look.shared.theme.accent)
+                .onAppear { Look.shared.applyAppearance() }
                 .onOpenURL { open($0) }
                 .onChange(of: phase) {
                     if phase == .background { model.saveNow() }

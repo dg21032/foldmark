@@ -4,19 +4,20 @@ import Observation
 import UIKit
 
 enum Panel: String, CaseIterable, Identifiable {
-    case notebook, focus
+    case notebook, focus, library
     var id: String { rawValue }
     var title: String {
         switch self {
         case .notebook: return "Notebook"
         case .focus: return "Blocking"
+        case .library: return "Library"
         }
     }
 }
 
 /// Full screens presented as sheets.
 enum AppScreen: String, Identifiable {
-    case tabs, library, settings, allNotes
+    case tabs, settings, allNotes, personalize
     var id: String { rawValue }
 }
 
@@ -154,8 +155,9 @@ final class AppModel {
             tabs.selected.load(url)
             return
         }
-        if name == "start" || name == "typing" {
+        if name == "start" || name == "typing" || name == "personalize" {
             Demo.addSites(to: library)
+            if name == "personalize" { screen = .personalize }
             if name == "typing" { beginAddressEditing() }
             return
         }
@@ -178,7 +180,11 @@ final class AppModel {
             // No countdown here, so a switch changes as soon as it is tapped.
             features.delaysLoosening = false
             panel = .focus
+        case "library":
+            Demo.addSites(to: library)
+            panel = .library
         case "tabs":
+            Demo.addSites(to: library)
             tabs.newTab(url: nil, isPrivate: false, select: false)
             Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 2_500_000_000)
@@ -294,6 +300,25 @@ final class AppModel {
         endAddressEditing()
         if panel == value { closePanel() } else { panel = value }
         if value == .notebook && !isCompactLayout { keepsNotebookOpen = panel == .notebook }
+    }
+
+    /// Applies to every open tab on the same site.
+    func stepZoom(_ direction: Int) {
+        Look.shared.stepZoom(direction, for: tabs.selected.url)
+        tabs.tabs.forEach { $0.applyZoom() }
+    }
+
+    /// The notebook with a summary on its way, ready for a question.
+    func summarizePage() {
+        endAddressEditing()
+        let tab = tabs.selected
+        guard tab.url != nil else { return }
+        panel = .notebook
+        if !isCompactLayout { keepsNotebookOpen = true }
+        let state = assistant.panelState
+        guard assistant.availability == .ready, let key = Notebook.key(for: tab), state.running?.key != key,
+              state.pages[key]?.summaries.isEmpty ?? true else { return }
+        Notebook(tab: tab).summarize(.brief)
     }
 
     func closePanel() {

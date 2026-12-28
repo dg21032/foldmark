@@ -153,7 +153,7 @@ struct AskPageIntent: AppIntent {
 
 struct CheckFramingIntent: AppIntent {
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
-    static var title: LocalizedStringResource = "Check framing"
+    static var title: LocalizedStringResource = "Check for bias"
     static var description = IntentDescription("Points out loaded wording and sourcing on a page.")
 
     @Parameter(title: "Page")

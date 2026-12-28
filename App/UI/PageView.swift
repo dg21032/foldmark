@@ -19,6 +19,8 @@ struct PageView: View {
             BlockedView(tab: tab)
         } else if let error = tab.error {
             ErrorView(tab: tab, error: error)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .modifier(Paper())
         } else if tab.url == nil {
             StartPage(tab: tab)
         } else {

@@ -25,6 +25,16 @@ struct WebContainer: UIViewRepresentable {
 final class WebHostView: UIView {
     private var webView: WKWebView?
 
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        layer.cornerRadius = Paper.radius
+        layer.cornerCurve = .continuous
+        layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+        clipsToBounds = true
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
     func show(_ next: WKWebView) {
         if let old = webView, old !== next, old.superview === self {
             old.removeFromSuperview()

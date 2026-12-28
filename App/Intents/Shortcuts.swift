@@ -21,10 +21,10 @@ struct FoldmarkShortcuts: AppShortcutsProvider {
         AppShortcut(
             intent: CheckFramingIntent(),
             phrases: [
-                "Check the framing with \(.applicationName)",
+                "Check for bias with \(.applicationName)",
                 "Check this page's wording in \(.applicationName)"
             ],
-            shortTitle: "Check framing",
+            shortTitle: "Check for bias",
             systemImageName: "text.magnifyingglass")
         AppShortcut(
             intent: AddNoteIntent(),

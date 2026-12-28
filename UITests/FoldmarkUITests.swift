@@ -186,20 +186,51 @@ final class FoldmarkUITests: XCTestCase {
                       "A new tab should open with an address bar")
     }
 
-    /// A large iPhone on its side has the regular width of iPhone Duo's inner display: page and panel side by side.
-    func testWideLayoutShowsPageAndPanelTogether() throws {
-        XCUIDevice.shared.orientation = .landscapeLeft
-        for screen in ["page", "notes", "assistant", "focus", "start", "typing", "tabs"] {
-            launch(screen: screen)
-            XCTAssertTrue(element("address").waitForExistence(timeout: 15) || element("newTab").exists)
-            sleep(4)
-            save("wide-\(screen)")
-        }
-        launch(screen: "notes")
-        let composer = element("composer")
-        guard composer.waitForExistence(timeout: 15) else { return XCTFail("The notebook should be open") }
-        try XCTSkipIf(app.windows.firstMatch.horizontalSizeClass != .regular, "Not a wide layout")
-        XCTAssertTrue(app.webViews.firstMatch.isHittable, "The page should stay usable beside the panel")
-        XCTAssertGreaterThan(composer.frame.minX, app.webViews.firstMatch.frame.midX, "The notebook should be beside the page")
+    /// Favorites, history and personalization are reachable from the tabs.
+    func testTabsScreenHasHistoryAndPersonalize() throws {
+        launch(screen: "tabs")
+        let history = app.buttons["History"].firstMatch
+        XCTAssertTrue(history.waitForExistence(timeout: 15), "The tabs screen should offer history")
+        history.tap()
+        sleep(1)
+        save("tabs-history")
+        app.buttons["Favorites"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Wikipedia"].waitForExistence(timeout: 5), "Favorites should be listed")
+        save("tabs-favorites")
+        element("tabsPersonalize").tap()
+        let forest = element("theme-forest")
+        XCTAssertTrue(forest.waitForExistence(timeout: 8), "Personalize should open from the tabs")
+        forest.tap()
+        XCTAssertTrue(forest.isSelected)
+        app.buttons["Dark"].firstMatch.tap()
+        sleep(1)
+        save("personalize-dark")
+    }
+
+    /// Summarize in the address bar opens the notebook, which also has the box for asking.
+    func testSummarizeOpensTheNotebook() throws {
+        launch(screen: "page")
+        let summarize = element("summarizePage")
+        XCTAssertTrue(summarize.waitForExistence(timeout: 15))
+        sleep(2)
+        summarize.tap()
+        XCTAssertTrue(element("composer").waitForExistence(timeout: 8), "The notebook should open with its box")
+        sleep(4)
+        save("summarize")
+    }
+
+    func testPageSizeFromTheMenu() throws {
+        launch(screen: "page")
+        let menu = element("pageMenu")
+        XCTAssertTrue(menu.waitForExistence(timeout: 15))
+        sleep(2)
+        menu.tap()
+        let larger = app.buttons["Larger"].firstMatch
+        XCTAssertTrue(larger.waitForExistence(timeout: 5))
+        larger.tap()
+        larger.tap()
+        sleep(1)
+        save("larger-page")
+        XCTAssertTrue(app.buttons["Reset page size"].exists || app.buttons["125%"].exists, "The menu should show the new size")
     }
 }

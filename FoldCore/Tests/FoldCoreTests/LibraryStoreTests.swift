@@ -40,4 +40,25 @@ struct LibraryStoreTests {
         store.toggleBookmark(url: url("https://a.example"), title: "A")
         #expect(store.bookmarks.isEmpty)
     }
+
+    @Test func favoritesCanBeRenamedAndMoved() {
+        let store = LibraryStore(fileURL: nil)
+        for name in ["c", "b", "a"] { store.toggleBookmark(url: url("https://\(name).example"), title: name) }
+        store.moveBookmarks(from: IndexSet(integer: 0), to: 3)
+        #expect(store.bookmarks.map { $0.title } == ["b", "c", "a"])
+        store.moveBookmarks(from: IndexSet(integer: 2), to: 0)
+        #expect(store.bookmarks.map { $0.title } == ["a", "b", "c"])
+        store.renameBookmark(store.bookmarks[1].id, title: " Bread ")
+        store.renameBookmark(store.bookmarks[0].id, title: "  ")
+        #expect(store.bookmarks.map { $0.title } == ["a", "Bread", "c"])
+    }
+
+    @Test func clearsOnlyRecentHistory() {
+        let store = LibraryStore(fileURL: nil)
+        let now = Date()
+        store.recordVisit(url: url("https://old.example"), title: "Old", date: now.addingTimeInterval(-90_000))
+        store.recordVisit(url: url("https://new.example"), title: "New", date: now)
+        store.clearHistory(since: now.addingTimeInterval(-3600))
+        #expect(store.history.map { $0.title } == ["Old"])
+    }
 }

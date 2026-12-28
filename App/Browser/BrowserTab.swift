@@ -31,7 +31,10 @@ final class BrowserTab: NSObject, Identifiable {
     let webView: PageWebView
 
     private(set) var url: URL? {
-        didSet { updateMediaSuspension() }
+        didSet {
+            updateMediaSuspension()
+            if oldValue?.shownHost != url?.shownHost { applyZoom() }
+        }
     }
     var title: String = ""
     var isLoading: Bool = false
@@ -50,8 +53,6 @@ final class BrowserTab: NSObject, Identifiable {
     var barCollapsed: Bool = false
     /// Find in page is open and needs the space of the address bar.
     var isFinding: Bool = false
-    /// The page's background, for the area behind the bars.
-    private(set) var pageColor: UIColor?
     /// For the tab overview.
     private(set) var snapshot: UIImage?
     /// False from the start of a navigation until the page has stopped changing.
@@ -132,9 +133,6 @@ final class BrowserTab: NSObject, Identifiable {
             webView.observe(\.canGoForward) { [weak self] _, _ in
                 MainActor.assumeIsolated { self?.updateHistoryState() }
             },
-            webView.observe(\.underPageBackgroundColor) { [weak self] _, _ in
-                MainActor.assumeIsolated { self?.pageColor = self?.webView.underPageBackgroundColor }
-            },
             webView.scrollView.observe(\.contentOffset) { [weak self] _, _ in
                 MainActor.assumeIsolated { self?.pageDidScroll() }
             }
@@ -168,6 +166,11 @@ final class BrowserTab: NSObject, Identifiable {
     func updateFinding() {
         let visible = webView.findInteraction?.isFindNavigatorVisible ?? false
         if visible != isFinding { isFinding = visible }
+    }
+
+    func applyZoom() {
+        let wanted = Look.shared.zoom(for: url)
+        if webView.pageZoom != wanted { webView.pageZoom = wanted }
     }
 
     func updateSnapshot() {

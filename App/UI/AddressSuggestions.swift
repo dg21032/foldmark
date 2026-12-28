@@ -21,7 +21,7 @@ struct AddressSuggestions: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(uiColor: .systemBackground))
+        .modifier(Paper())
         .task(id: query) { await suggest() }
         .accessibilityIdentifier("suggestions")
     }
@@ -40,6 +40,7 @@ struct AddressSuggestions: View {
             pages
         }
         .listStyle(.plain)
+        .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.immediately)
         .frame(maxWidth: 680)
     }
