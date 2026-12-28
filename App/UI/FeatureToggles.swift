@@ -33,7 +33,7 @@ struct FeatureToggle: View {
     private var shown: Binding<Bool> {
         let features = model.features
         let loosening = model.loosening
-        let id = id
+        let id = self.id
         return Binding(
             // On while it waits, so the tap is seen to work.
             get: { loosening.remaining[id] != nil || !features.isBanned(id) },
