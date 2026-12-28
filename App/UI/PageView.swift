@@ -32,6 +32,13 @@ struct PageView: View {
                 if tab.isReading, let article = tab.article {
                     ReaderPage(tab: tab, article: article)
                 }
+                if let url = tab.url, HostName.webHost(of: url) != nil {
+                    ScreenTimeShield(tab: tab, url: url)
+                        .id(tab.id)
+                        .ignoresSafeArea(.container, edges: .bottom)
+                        .allowsHitTesting(tab.isBlockedByScreenTime)
+                        .accessibilityHidden(!tab.isBlockedByScreenTime)
+                }
             }
         }
     }

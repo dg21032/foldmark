@@ -172,6 +172,52 @@ final class FoldmarkUITests: XCTestCase {
         XCTAssertNotEqual(before, after, "Tapping a ban should change its switch")
     }
 
+    private func flip(_ toggle: XCUIElement) {
+        // The middle of the row is its label, so tap the switch itself.
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+    }
+
+    private func text(containing words: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+    }
+
+    /// With the delay on: the switch moves at once, counts down in its row, and can be taken back.
+    func testAllowingCountsDownInTheRow() throws {
+        launch(screen: "delay")
+        let toggle = app.switches["feature-global.autoplay"].firstMatch
+        for _ in 0..<5 where !toggle.exists || toggle.frame.maxY > app.windows.firstMatch.frame.maxY - 60 {
+            sleep(2)
+            element("focusPanel").swipeUp(velocity: .slow)
+        }
+        XCTAssertEqual(toggle.value as? String, "0", "Autoplay starts blocked")
+        flip(toggle)
+        XCTAssertTrue(text(containing: "Allowed in").waitForExistence(timeout: 3), "The row should count down")
+        XCTAssertEqual(toggle.value as? String, "1", "The switch should move at once")
+        flip(toggle)
+        XCTAssertTrue(text(containing: "Allowed in").waitForNonExistence(timeout: 3), "Switching back should cancel")
+        XCTAssertEqual(toggle.value as? String, "0")
+        flip(toggle)
+        XCTAssertTrue(text(containing: "Allowed in").waitForExistence(timeout: 3))
+        XCTAssertTrue(text(containing: "Allowed in").waitForNonExistence(timeout: 30), "The countdown should end")
+        XCTAssertEqual(toggle.value as? String, "1", "Autoplay should then be allowed")
+        flip(toggle)
+        XCTAssertEqual(toggle.value as? String, "0", "Blocking should be immediate")
+    }
+
+    /// A site's own switch decides whether its page is blocked.
+    func testSiteSwitchBlocksAndAllows() throws {
+        launch(screen: "shorts")
+        let toggle = app.switches["feature-youtube.shorts"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 15), "The site's switches should be listed")
+        XCTAssertEqual(toggle.value as? String, "0")
+        save("site-switches")
+        flip(toggle)
+        XCTAssertEqual(toggle.value as? String, "1")
+        flip(toggle)
+        XCTAssertEqual(toggle.value as? String, "0", "Shorts should be blocked again at once")
+        app.terminate()
+    }
+
     func testBlockedPageShowsNativeScreen() throws {
         launch(screen: "blocked")
         let blocked = element("blocked")

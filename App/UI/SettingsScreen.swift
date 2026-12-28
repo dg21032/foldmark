@@ -5,7 +5,6 @@ import WebKit
 struct SettingsScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @State private var pending: Loosening?
 
     var body: some View {
         NavigationStack {
@@ -27,21 +26,20 @@ struct SettingsScreen: View {
                     Button("Done", systemImage: "checkmark") { dismiss() }
                 }
             }
-            .sheet(item: $pending) { change in
-                CountdownSheet(change: change)
-            }
         }
     }
 
     private var delaySection: some View {
         let features = model.features
+        let loosening = model.loosening
         let binding = Binding(
-            get: { features.delaysLoosening },
+            get: { features.delaysLoosening && loosening.remaining["delay"] == nil },
             set: { value in
                 if value {
+                    loosening.cancel("delay")
                     features.delaysLoosening = true
                 } else {
-                    Loosening.request("Turn off the delay", pending: $pending) {
+                    loosening.request("delay", delayed: features.delaysLoosening) {
                         features.delaysLoosening = false
                     }
                 }
@@ -50,15 +48,23 @@ struct SettingsScreen: View {
         return Section {
             Toggle("Delay before allowing again", isOn: binding)
         } footer: {
-            Text("Unblocking waits \(Int(FeatureStore.loosenDelay)) seconds. Blocking is immediate.")
+            if let left = loosening.remaining["delay"] {
+                Text("The delay turns off in \(left) s.").monospacedDigit()
+            } else {
+                Text("Allowing something waits \(Int(FeatureStore.loosenDelay)) seconds. Blocking is immediate.")
+            }
         }
     }
 
     private var globalSection: some View {
-        Section("Every site") {
+        Section {
             ForEach(model.features.catalog.global) { feature in
-                BanToggle(featureID: feature.id, name: feature.name, detail: feature.detail, pending: $pending)
+                FeatureToggle(id: feature.id, name: feature.name, detail: feature.detail)
             }
+        } header: {
+            Text("Every site")
+        } footer: {
+            Text("Switch something off to block it.")
         }
     }
 
@@ -67,7 +73,7 @@ struct SettingsScreen: View {
             ForEach(model.features.catalog.sites) { site in
                 DisclosureGroup {
                     ForEach(site.features) { feature in
-                        BanToggle(featureID: feature.id, name: feature.name, detail: feature.detail, pending: $pending)
+                        FeatureToggle(id: feature.id, name: feature.name, detail: feature.detail)
                     }
                 } label: {
                     Label(site.name, systemImage: site.symbol)
@@ -83,20 +89,16 @@ struct SettingsScreen: View {
                     HStack {
                         Text(host)
                         Spacer()
-                        Button("Unblock") { unblock(host) }
-                            .buttonStyle(.borderless)
+                        LooseningButton(title: "Unblock", key: "host-\(host)") { [features = model.features] in
+                            features.unblockHost(host)
+                        }
+                        .buttonStyle(.borderless)
                     }
                 }
             }
         }
     }
 
-    private func unblock(_ host: String) {
-        let features = model.features
-        Loosening.request("Unblock \(host)", pending: $pending) {
-            features.unblockHost(host)
-        }
-    }
 }
 
 private struct SearchSection: View {

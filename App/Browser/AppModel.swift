@@ -39,6 +39,7 @@ final class AppModel {
     let library: LibraryStore
     let tabs: TabStore
     let assistant: PageAssistant
+    let loosening = Loosening()
 
     var panel: Panel?
     /// A note being written. The editor's state lives here so that folding the phone keeps it.
@@ -216,6 +217,12 @@ final class AppModel {
         case "focus":
             // No countdown here, so a switch changes as soon as it is tapped.
             features.delaysLoosening = false
+            panel = .focus
+        case "delay": panel = .focus
+        case "shorts":
+            // Blocked before anything is fetched.
+            features.delaysLoosening = false
+            tabs.selected.load(URL(string: "https://m.youtube.com/shorts/")!)
             panel = .focus
         case "library":
             Demo.addSites(to: library)

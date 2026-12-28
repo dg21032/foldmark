@@ -125,15 +125,17 @@
         {
           "id": "instagram.reels",
           "name": "Reels",
-          "detail": "The Reels feed and tab",
+          "detail": "The Reels tab, single reels and reels in your feed",
           "defaultBanned": true,
           "hide": [
-            "a[href=\"/reels/\"]"
+            "a[href^=\"/reels/\"]",
+            "a[href*=\"/reel/\"]",
+            "article:has(a[href*=\"/reel/\"])"
           ],
           "hideContaining": [],
           "blockPaths": [
             {
-              "pattern": "^/reels(/|\\?|$)",
+              "pattern": "^/([^/?]+/)?reels?(/|\\?|$)",
               "redirectTo": null
             }
           ]

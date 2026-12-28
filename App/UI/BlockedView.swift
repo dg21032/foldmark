@@ -8,7 +8,7 @@ struct BlockedView: View {
         switch tab.verdict {
         case .allow: return ""
         case .siteBlocked(let host): return "You blocked \(host)."
-        case .featureBlocked(_, let name, _): return "\(name) is turned off for this site."
+        case .featureBlocked(_, let name, _): return "\(name) is switched off for this site."
         }
     }
 

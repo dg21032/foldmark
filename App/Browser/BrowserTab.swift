@@ -44,6 +44,8 @@ final class BrowserTab: NSObject, Identifiable {
         didSet { updateMediaSuspension() }
     }
     private(set) var error: PageError?
+    /// Apple's Screen Time screen is over the page.
+    private(set) var isBlockedByScreenTime = false
     private(set) var article: Article?
     var isReading: Bool = false
     private(set) var missingHighlights: Set<UUID> = []
@@ -185,7 +187,7 @@ final class BrowserTab: NSObject, Identifiable {
 
     func updateSnapshot() {
         let size = webView.bounds.size
-        guard url != nil, !isCovered, webView.window != nil, size.width > 0, size.height > 0 else { return }
+        guard url != nil, !isCovered, !isBlockedByScreenTime, webView.window != nil, size.width > 0, size.height > 0 else { return }
         let scale = min(1, 400 / size.width)
         let target = CGSize(width: size.width * scale, height: size.height * scale)
         // Drawn at once, before another screen covers the page.
@@ -456,10 +458,23 @@ final class BrowserTab: NSObject, Identifiable {
 
     /// Nothing plays behind the start page or a block screen.
     private func updateMediaSuspension() {
-        let suspended = url == nil || verdict != .allow
+        let suspended = url == nil || verdict != .allow || isBlockedByScreenTime
         guard suspended != mediaSuspended else { return }
         mediaSuspended = suspended
         webView.setAllMediaPlaybackSuspended(suspended, completionHandler: nil)
+    }
+
+    func setBlockedByScreenTime(_ blocked: Bool) {
+        guard blocked != isBlockedByScreenTime else { return }
+        isBlockedByScreenTime = blocked
+        if blocked {
+            isReading = false
+            article = nil
+            snapshot = nil
+        } else if isSettled {
+            Task { _ = await extractArticle() }
+        }
+        updateMediaSuspension()
     }
 
     private func endRefreshing() {
@@ -598,7 +613,8 @@ final class BrowserTab: NSObject, Identifiable {
     }
 
     func extractArticle() async -> Article? {
-        guard verdict == .allow, error == nil, let current = url, let key = PageKey(current) else { return nil }
+        guard verdict == .allow, error == nil, !isBlockedByScreenTime,
+              let current = url, let key = PageKey(current) else { return nil }
         // The person's own hide rules could hide a paywall from the check, so they come off while
         // the page is read and go back only if it isn't paid. One script call, so nothing flashes.
         let bare = context.features.config(for: current, isPaid: true, isPrivate: isPrivate)
@@ -909,7 +925,10 @@ extension BrowserTab: WKNavigationDelegate {
         appNavigating = false
         if verdict != .allow { return }
         let failed = (failure.userInfo[NSURLErrorFailingURLErrorKey] as? URL) ?? url
-        self.error = PageError(message: failure.localizedDescription, url: failed)
+        // WebKit's codes for a page stopped by the web content settings.
+        let restricted = failure.domain == "WebKitErrorDomain" && (failure.code == 104 || failure.code == 105)
+        self.error = PageError(message: restricted ? "This site is restricted in Screen Time." : failure.localizedDescription,
+                               url: failed)
         url = failed
         title = ""
         updateHistoryState()

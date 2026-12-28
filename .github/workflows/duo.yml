@@ -51,7 +51,7 @@ jobs:
           for pose in "book portrait" "upright landscape-left"; do
             set -- $pose
             hinge orient "$2"; sleep 1
-            for screen in sections allnotes; do show $screen; hinge screenshot "shots/$1-$screen.png"; done
+            for screen in shorts delay sections; do show $screen; hinge screenshot "shots/$1-$screen.png"; done
           done
           hinge orient portrait
           ( n=100; while true; do n=$((n+1)); hinge screenshot "shots/tap-$n.png" >/dev/null 2>&1; sleep 2; done ) &
@@ -60,9 +60,11 @@ jobs:
             -destination "id=$HINGE_DEVICE" "$@" CODE_SIGNING_ALLOWED=NO 2>&1 | tee test.log | grep -E "Test Case|error:|Executed|FAILED|SUCCEEDED" || failed=1; }
           run -only-testing:FoldmarkUITests/NotebookTests
           hinge close --wait || sleep 5
-          for screen in sections allnotes; do show $screen; hinge screenshot "shots/closed-$screen.png"; done
+          for screen in shorts delay page; do show $screen; hinge screenshot "shots/closed-$screen.png"; done
           run -only-testing:FoldmarkUITests/NotebookTests -only-testing:FoldmarkUITests/FoldmarkUITests/testDraftStaysWithItsPage \
-            -only-testing:FoldmarkUITests/FoldmarkUITests/testFocusPanelTogglesABan
+            -only-testing:FoldmarkUITests/FoldmarkUITests/testFocusPanelTogglesABan \
+            -only-testing:FoldmarkUITests/FoldmarkUITests/testAllowingCountsDownInTheRow -only-testing:FoldmarkUITests/FoldmarkUITests/testSiteSwitchBlocksAndAllows \
+            -only-testing:FoldmarkUITests/FoldmarkUITests/testAddressBarEditsInPlace -only-testing:FoldmarkUITests/FoldmarkUITests/testBlockedPageShowsNativeScreen
           kill $camera || true
           [ -z "$failed" ]
       - name: Screenshots closed, open, turned and folded

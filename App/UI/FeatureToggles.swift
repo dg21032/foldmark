@@ -1,43 +1,50 @@
 import FoldCore
 import SwiftUI
 
-/// A switch for one ban. Turning a ban on is immediate; turning it off can take the countdown.
-struct BanToggle: View {
+/// A switch for one part of a site: on shows it, off blocks it.
+/// Off is immediate. On can take the countdown, which shows in the row.
+struct FeatureToggle: View {
     @Environment(AppModel.self) private var model
-    let featureID: String
+    let id: String
     let name: String
     let detail: String
-    @Binding var pending: Loosening?
 
-    init(featureID: String, name: String, detail: String, pending: Binding<Loosening?>) {
-        self.featureID = featureID
-        self.name = name
-        self.detail = detail
-        _pending = pending
-    }
+    private var left: Int? { model.loosening.remaining[id] }
 
     var body: some View {
-        Toggle(isOn: banned) {
+        Toggle(isOn: shown) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(name)
-                Text(detail).font(.footnote).foregroundStyle(.secondary)
+                Text(status + ". " + detail)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
             }
         }
-        .accessibilityHint("On means blocked")
+        .accessibilityIdentifier("feature-\(id)")
+        .accessibilityHint("Off means blocked")
     }
 
-    private var banned: Binding<Bool> {
+    private var status: String {
+        if let left { return "Allowed in \(left) s" }
+        return model.features.isBanned(id) ? "Blocked" : "Allowed"
+    }
+
+    private var shown: Binding<Bool> {
         let features = model.features
-        let id = featureID
+        let loosening = model.loosening
+        let id = id
         return Binding(
-            get: { features.isBanned(id) },
+            // On while it waits, so the tap is seen to work.
+            get: { loosening.remaining[id] != nil || !features.isBanned(id) },
             set: { value in
                 if value {
-                    features.setBanned(true, featureID: id)
-                } else {
-                    Loosening.request("Allow \(name)", pending: $pending) {
+                    loosening.request(id, delayed: features.delaysLoosening) {
                         features.setBanned(false, featureID: id)
                     }
+                } else {
+                    loosening.cancel(id)
+                    features.setBanned(true, featureID: id)
                 }
             }
         )

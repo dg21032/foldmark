@@ -1,66 +1,69 @@
 import FoldCore
 import SwiftUI
 
-/// A change that makes a site less restricted, waiting out the countdown.
-struct Loosening: Identifiable {
-    let id = UUID()
-    let title: String
-    let apply: @MainActor () -> Void
+/// Changes that make a site less restricted, each waiting out its countdown.
+/// They live here, outside any panel, so closing or folding doesn't lose one.
+@MainActor @Observable
+final class Loosening {
+    /// Seconds left for each waiting change.
+    private(set) var remaining: [String: Int] = [:]
+    @ObservationIgnored private var tasks: [String: Task<Void, Never>] = [:]
 
-    /// Applies right away when the delay is off; otherwise hands back a request to show.
-    @MainActor
-    static func request(_ title: String, pending: Binding<Loosening?>, apply: @escaping @MainActor () -> Void) {
-        if AppModel.shared.features.delaysLoosening {
-            pending.wrappedValue = Loosening(title: title, apply: apply)
-        } else {
+    /// Applies right away when the delay is off.
+    func request(_ key: String, delayed: Bool, apply: @escaping @MainActor () -> Void) {
+        guard delayed else {
+            cancel(key)
+            apply()
+            return
+        }
+        guard tasks[key] == nil else { return }
+        let end = Date().addingTimeInterval(FeatureStore.loosenDelay)
+        remaining[key] = Int(FeatureStore.loosenDelay.rounded(.up))
+        tasks[key] = Task { [weak self] in
+            while Date() < end {
+                try? await Task.sleep(nanoseconds: 200_000_000)
+                guard !Task.isCancelled, let self else { return }
+                let left = max(1, Int(end.timeIntervalSinceNow.rounded(.up)))
+                if self.remaining[key] != left { self.remaining[key] = left }
+            }
+            guard !Task.isCancelled, let self else { return }
+            self.tasks[key] = nil
+            self.remaining[key] = nil
             apply()
         }
     }
+
+    func cancel(_ key: String) {
+        tasks.removeValue(forKey: key)?.cancel()
+        remaining[key] = nil
+    }
+
+    /// Leaving the app doesn't count as waiting.
+    func cancelAll() {
+        for key in Array(tasks.keys) { cancel(key) }
+    }
 }
 
-struct CountdownSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.scenePhase) private var phase
-    let change: Loosening
-    @State private var remaining = Int(FeatureStore.loosenDelay.rounded(.up))
-
-    init(change: Loosening) {
-        self.change = change
-    }
+/// A button for such a change. While it waits, it counts down and a tap cancels it.
+struct LooseningButton: View {
+    @Environment(AppModel.self) private var model
+    let title: String
+    var symbol: String?
+    let key: String
+    let apply: @MainActor () -> Void
 
     var body: some View {
-        VStack(spacing: 20) {
-            Text(change.title).font(.headline).multilineTextAlignment(.center)
-            Text("\(remaining)")
-                .font(.system(.largeTitle, design: .serif))
-                .monospacedDigit()
-                .accessibilityLabel("\(remaining) seconds left")
-            Text("This applies when the countdown ends.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            Button("Cancel") { dismiss() }
-                .buttonStyle(.bordered)
-        }
-        .padding()
-        .presentationDetents([.medium])
-        .task { await count() }
-        .onChange(of: phase) {
-            if phase == .background { dismiss() }
-        }
-    }
-
-    private func count() async {
-        let end = Date().addingTimeInterval(FeatureStore.loosenDelay)
-        while Date() < end {
-            remaining = Int(end.timeIntervalSinceNow.rounded(.up))
-            do {
-                try await Task.sleep(nanoseconds: 200_000_000)
-            } catch {
-                return
+        let left = model.loosening.remaining[key]
+        Button {
+            if left != nil {
+                model.loosening.cancel(key)
+            } else {
+                model.loosening.request(key, delayed: model.features.delaysLoosening, apply: apply)
             }
+        } label: {
+            let text = left.map { "\(title) in \($0) s. Tap to cancel." } ?? title
+            if let symbol { Label(text, systemImage: left == nil ? symbol : "hourglass") } else { Text(text) }
         }
-        guard !Task.isCancelled, phase != .background else { return }
-        change.apply()
-        dismiss()
+        .monospacedDigit()
     }
 }

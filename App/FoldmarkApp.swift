@@ -13,7 +13,9 @@ struct FoldmarkApp: App {
                 .onAppear { Look.shared.applyAppearance() }
                 .onOpenURL { open($0) }
                 .onChange(of: phase) {
-                    if phase == .background { model.saveNow() }
+                    guard phase == .background else { return }
+                    model.loosening.cancelAll()
+                    model.saveNow()
                 }
         }
     }

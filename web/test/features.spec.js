@@ -32,10 +32,10 @@ test("paths block feeds but not single shared items", () => {
   const blocked = (site, path) =>
     features.sites.find((s) => s.id === site).features.filter((f) => f.defaultBanned)
       .some((f) => f.blockPaths.some((b) => new RegExp(b.pattern).test(path)));
-  for (const [site, path] of [["youtube", "/shorts/a"], ["tiktok", "/"], ["tiktok", "/foryou?lang=en"], ["tiktok", "/explore"], ["instagram", "/reels/"], ["reddit", "/r/popular/"]]) {
+  for (const [site, path] of [["youtube", "/shorts/a"], ["tiktok", "/"], ["tiktok", "/foryou?lang=en"], ["tiktok", "/explore"], ["instagram", "/reels/"], ["instagram", "/reel/abc/"], ["instagram", "/someone/reel/abc/"], ["instagram", "/someone/reels/"], ["reddit", "/r/popular/"]]) {
     expect(blocked(site, path), `${site} ${path}`).toBe(true);
   }
-  for (const [site, path] of [["youtube", "/"], ["youtube", "/watch?v=a"], ["tiktok", "/@u/video/1"], ["instagram", "/reel/abc/"], ["reddit", "/r/allotments/"], ["x", "/home"]]) {
+  for (const [site, path] of [["youtube", "/"], ["youtube", "/watch?v=a"], ["tiktok", "/@u/video/1"], ["instagram", "/p/abc/"], ["instagram", "/reelsfan/"], ["reddit", "/r/allotments/"], ["x", "/home"]]) {
     expect(blocked(site, path), `${site} ${path}`).toBe(false);
   }
 });
