@@ -54,7 +54,7 @@ jobs:
           show -screen notes; sleep 5; hinge screenshot shots/book-dark-notes.png
           xcrun simctl ui "$HINGE_DEVICE" appearance light
           show -screen notes; sleep 5; hinge close --wait || true; sleep 2; hinge screenshot shots/fold-closed.png
-          hinge open --wait; sleep 2; hinge screenshot shots/fold-open.png
+          hinge open --wait || sleep 5; sleep 2; hinge screenshot shots/fold-open.png
       - name: Tap through the open phone
         if: success() || failure()
         run: |
