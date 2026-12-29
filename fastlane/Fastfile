@@ -18,7 +18,11 @@ def app_store_connect
     response = Net::HTTP.start(uri.host, uri.port, use_ssl: true) { |http| http.request(request) }
     json = response.body.to_s.empty? ? {} : JSON.parse(response.body)
     UI.message("#{method} #{path.split('?').first} #{response.code}")
-    (json["errors"] || []).each { |e| UI.important("  #{e['code']}: #{e['detail']} #{e['source']}") }
+    (json["errors"] || []).each do |e|
+      UI.important("  #{e['code']}: #{e['detail']} #{e['source']}")
+      # What is still missing before Apple reviews something.
+      (e.dig("meta", "associatedErrors") || {}).each { |where, all| all.each { |x| UI.important("    #{where.split('/').last(2).first}: #{x['code']} #{x['detail']}") } }
+    end
     [response.code.to_i, json]
   end
   must = lambda do |result|
