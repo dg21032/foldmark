@@ -13,6 +13,9 @@ we do not run any servers for it.
 - **Assistant.** Summaries, answers and bias checks use Apple's on-device model. The text of the page stays on
   your phone. The results are saved with your notes on your iPhone, except in private tabs. You can switch
   that off in settings, and delete any of them like a note.
+- **Screen Time.** Foldmark tells iOS which site is open, so that website limits you set in Screen Time work here. This stays with
+  Apple's Screen Time, and private tabs are left out of its usage report. Foldmark can't read your Screen Time.
+- **Camera, microphone, location and photos.** Used only when a website asks and you allow it. They go to that website, not to us.
 - **Blocking.** Content blocking and ad rules are bundled with the app. They run on your phone.
 
 Questions about this policy can go to the repository's issue tracker.

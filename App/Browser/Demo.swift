@@ -27,9 +27,13 @@ enum Demo {
     /// A few pages, folders and sections, for the full notebook.
     static func addNotebook(to store: NoteStore) {
         guard let page = PageKey(sampleURL) else { return }
-        store.keep(.summary, heading: "Brief summary", text: "Sample summary (demo mode, no model ran).\n- The library stays open late.\n- Money comes from the reserve fund.",
+        // Store pictures show a written example. Everywhere else the demo says it is one.
+        let written = ProcessInfo.processInfo.arguments.contains("-store")
+        store.keep(.summary, heading: "Brief summary", text: written
+                   ? "The council voted 5 to 2 to keep the library open until eight on weekdays.\n- The extra cost comes from the reserve fund for a year.\n- Staff will report visitor numbers every quarter."
+                   : "Sample summary (demo mode, no model ran).\n- The library stays open late.\n- Money comes from the reserve fund.",
                    url: sampleURL, title: sampleTitle)
-        store.keep(.answer, heading: "Who voted against it?", text: "Sample answer (demo mode, no model ran).", url: sampleURL, title: sampleTitle)
+        store.keep(.answer, heading: "Who voted against it?", text: written ? "The page names one: Councillor Imogen Vale. The vote was five to two." : "Sample answer (demo mode, no model ran).", url: sampleURL, title: sampleTitle)
         let questions = store.addSection("Follow up", to: page)
         let tasks = store.add(text: "## Before Friday\n- [x] Read the report\n- [ ] Call the library #calls\n- [ ] Check the **budget** figures #council",
                               url: sampleURL, title: sampleTitle, anchor: nil, color: .green, section: questions)

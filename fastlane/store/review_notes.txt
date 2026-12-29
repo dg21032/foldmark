@@ -1,0 +1,14 @@
+No account or sign-in is needed. Foldmark is a web browser built on WebKit (WKWebView).
+
+How to test:
+1. Open Foldmark, tap the address bar and open any article, for example https://en.wikipedia.org/wiki/Snowy_owl
+2. Notes: select some text and choose Highlight, or open Notebook and write a note. Leave the page and come back: the note and highlight are still there. The books button in the notebook opens every page with notes.
+3. Page assistant: in Notebook, tap Key points, Summarize or Bias check, or type a question. This uses Apple's on-device Foundation Models, so it needs a device with Apple Intelligence on. Without it, the rest of the app works the same.
+4. Blocking: open the Blocking panel. A switch that is off blocks that part of the site at once. Switching it on takes a 20-second countdown on purpose, shown in the row. The delay can be turned off in Settings.
+
+Good to know:
+- Age rating: it is a general web browser, so it is declared as having unrestricted web access.
+- Screen Time: the app uses Apple's STWebpageController so that website limits set in Screen Time apply here too.
+- Blocking changes only how pages look on the person's own device. The app doesn't bypass paywalls, sign-ins or purchases.
+- Camera, microphone, location and photos are only used when a website asks and the person allows it.
+- There are no purchases, no ads of ours, no analytics and no server of ours.

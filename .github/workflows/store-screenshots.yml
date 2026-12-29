@@ -1,0 +1,59 @@
+name: App Store screenshots
+# Full-size pictures with sample data, saved to the `store` branch for the `store` lane. By hand only.
+on: workflow_dispatch
+permissions: { contents: read }
+jobs:
+  shoot:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    env: { BUNDLE_ID: com.dg21032.foldmark, TEAM_ID: "" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version
+      - uses: actions/checkout@v4
+        with: { repository: artemnovichkov/hinge, ref: 8dd901d7042e2235d94ec0476f027571147d4c10, path: tools/hinge, persist-credentials: false }
+      - run: (brew install xcodegen || (sleep 30; brew install xcodegen)) && xcodegen
+      - run: >
+          xcodebuild build -project Foldmark.xcodeproj -scheme Foldmark -derivedDataPath build
+          -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO -quiet
+      - run: |
+          mkdir -p shots/APP_IPHONE_67 shots/APP_IPHONE_DUO
+          start() {
+            id=$(xcrun simctl list devices available | grep -E "^ *$1 \(" | tail -1 | grep -oE '[0-9A-F-]{36}') || id=$(xcrun simctl create "$1" "$1")
+            xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b
+            xcrun simctl status_bar "$id" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
+            xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/Foldmark.app
+            xcrun simctl launch "$id" "$BUNDLE_ID" -demo -store; sleep 15
+          }
+          take() { # folder, name, screen
+            xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo -store -screen "$3"; sleep 9
+            if [ "$1" = APP_IPHONE_DUO ]; then HINGE_DEVICE=$id tools/hinge/bin/hinge screenshot /tmp/shot.png; else xcrun simctl io "$id" screenshot /tmp/shot.png; fi
+            sips -s format jpeg -s formatOptions 95 /tmp/shot.png --out "shots/$1/$2.jpg" >/dev/null # Apple refuses see-through pictures
+          }
+          start "iPhone 17 Pro Max"
+          for n in "1-notes sections" "2-page page" "3-notebook allnotes" "4-blocking focus" "5-start start"; do take APP_IPHONE_67 $n; done
+          xcrun simctl shutdown "$id"
+          start "iPhone Duo"
+          for n in "4-closed-page page" "5-closed-blocking focus"; do take APP_IPHONE_DUO $n; done
+          export HINGE_DEVICE=$id; tools/hinge/bin/hinge open --wait; tools/hinge/bin/hinge orient portrait; sleep 3
+          for n in "1-open-notes sections" "2-open-notebook allnotes" "3-open-start start"; do take APP_IPHONE_DUO $n; done
+          sips -g pixelWidth -g pixelHeight shots/*/*.jpg
+      - uses: actions/upload-artifact@v4
+        with: { name: store, path: shots }
+  save:
+    needs: shoot
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: store, path: shots }
+      - run: |
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git checkout --orphan store
+          git rm -rfq --cached .
+          git add -f shots
+          git commit -qm "App Store screenshots of ${GITHUB_SHA::7}"
+          git push -f origin store
